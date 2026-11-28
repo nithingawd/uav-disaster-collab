@@ -263,3 +263,234 @@ and the maximum-range speed, which is consistent.
   polar, stall speed).
 - J. G. Leishman, *Principles of Helicopter Aerodynamics*, 2nd ed., CUP, 2006 (momentum
   theory, figure of merit).
+
+---
+
+## 3. Routing (Phase 3, `src/uavsim/routing/`)
+
+### 3.1 Voxel grid (`grid.py`)
+
+The airspace is a grid of 25 m × 25 m columns and 10 m levels, covering every altitude band
+(30–150 m on the default map, giving 13 levels). The arrays are flat and padded by one
+blocked voxel on every side, so a kernel never needs a bounds check. Voxel `(ix, iy, iz)`
+has index `(iz+1)·sz + (iy+1)·sy + (ix+1)`.
+
+**Blocking.** A voxel is blocked if its *closed* box is:
+- within `obstacle_clearance_m` of a building (from the raster heights), or
+- within `hazard_buffer_m + 1 m` of a fire disc or an NFZ prism that is active at the
+  snapshot time (or within `lookahead_s`).
+
+Every point of a free box is therefore outside every buffered hazard. Moving between two
+neighbouring free voxels keeps the UAV inside the union of their closed boxes, so it is
+safe. This includes diagonal moves through a shared corner.
+
+**Edge cost.** For a move from voxel `u` to neighbour `v`:
+
+`c(u→v) = w_t·Δt + w_e·ΔE + w_r·½(ρ_u + ρ_v)·Δt`
+
+- `Δt` comes from the wind triangle, using `u`'s wind and the class cruise airspeed. If the
+  wind is too strong, it falls back to `max_speed`. A move with no solution costs ∞.
+  Vertical moves use `climb_rate`.
+- `ΔE` uses the energy model's power at that airspeed and climb rate, drawn through
+  `BatteryModel.draw_wh`. This is the same accounting as `EnergyModel.path_cost`, so planned
+  costs match evaluated costs.
+- `ρ` is the risk density. It is 1 inside the buffered hazard and falls linearly to 0 at
+  `risk_range_m`, computed with a Euclidean distance transform per level.
+
+**Wind.** Wind is sampled from `WindField` at every voxel centre: bilinear within a level,
+linear between bands. It matches `WindField.wind_at` to 1e-12 m/s.
+
+**Profiles.** Each class and payload has a `CostProfile`:
+- the packed power rates;
+- `h8`, the cheapest horizontal move per direction over the whole grid;
+- `c2[k, column]`, the cheapest move in direction `k` over a column's free levels;
+- the up and down step costs.
+
+A grid derived with `with_hazards` inherits its parent's profiles and recomputes `c2` only
+for the columns whose blocking changed. The result is bit-identical to a full rebuild.
+
+**Line walks.** `walk_line` is a 3D DDA (Amanatides & Woo, 1987) through the voxels a
+segment crosses. It returns whether the segment is clear and its integrated cost. It
+rejects lines that touch a blocked voxel at an edge or corner. Theta*, the smoother and
+`segment_free` use it.
+
+**Connectors.** A start or goal outside the grid levels (for example on the ground) is
+joined to the nearest free level above or below it by a vertical segment. That segment is
+checked exactly against `HazardManager.segment_blocked` and `MapLayer.segment_clear`. An
+endpoint inside a hazard or building raises `NoPathError`.
+
+### 3.2 A* (`astar.py`)
+
+A* over the 26-neighbour graph. Neighbours are grouped by horizontal direction, so each
+group solves the wind triangle once.
+
+**Heuristic.** A reverse 2D Dijkstra from the goal column over `c2` (the horizontal
+relaxation), plus `up`/`down` times the level difference. This is the exact distance in a
+relaxed graph whose edges cost no more than the real ones, so it is admissible and
+consistent. A* is therefore optimal: the unit tests compare it with plain Dijkstra to 1e-9.
+
+**Cost of the heuristic.** The Dijkstra stops once it passes `1.1 ×` the start's distance.
+Lookups use `min(h2, stop)`, which is still a lower bound. Results are cached per goal
+column.
+
+**Ties.** Ties on `f` are broken towards larger `g`.
+
+### 3.3 Lazy Theta* (`theta_star.py`)
+
+Lazy Theta* (Nash, Koenig & Tovey, 2010) on the same grid and heuristic:
+- When a node is expanded, it is linked to its grandparent with an O(1) cost estimate.
+- At SetVertex, the line of sight and exact cost are checked with `walk_line`. If the check
+  fails, the node falls back to its best closed neighbour.
+
+Any-angle paths are bounded-suboptimal. On the default map they cost 3.4% less than A*'s
+grid paths (median) and have far fewer turn points.
+
+### 3.4 D* Lite (`dstar_lite.py`)
+
+The optimised D* Lite of Koenig & Likhachev (2002, Fig. 4), searching backward from the
+goal.
+
+**Open list.** An indexed binary heap with keys stored inline. `UpdateVertex` is a no-op
+when `rhs` did not change.
+
+**Heuristic.** `h_S(u) = max(octile(S, u), H0(u) − H0(S))`:
+- `octile(S, u)` is the relaxed-graph distance over `h8`.
+- `H0` is a forward 2D Dijkstra potential from the first start, plus the vertical term.
+
+Both terms are consistent lower bounds on `cost(S → u)`, and so is their maximum.
+
+**Re-keying instead of `k_m`.** Instead of accumulating `k_m`, every replan re-keys the open
+list for the new start. It costs O(open), but the keys stay tight.
+
+**Termination.** A relative tie band of 1e-9 stops ulp-level key differences from
+expanding stale nodes. The path cost is `min(g, rhs)` at the start.
+
+**Changes.** `set_grid` takes the changed voxels from `with_hazards`, which diffs only the
+bounding box of the changed hazards plus margins, or from a full diff otherwise. The
+affected vertices are each changed voxel and its predecessors.
+- If no voxel became free and the wind is unchanged, costs only rose. Vertices with
+  `rhs = ∞` are then skipped.
+- Otherwise `H0` is recomputed, because a cost decrease can make the old potential
+  inadmissible.
+
+**Correctness and speed.** Every benchmark replan equals a fresh A* cost to 1e-6. The
+speed-up is below the PRD's 3× (`docs/progress/phase-3.md`). Each expansion costs about 3×
+an A* expansion because of predecessor scans and heap updates. A fire on the route also
+forces a repair region that grows with the detour.
+
+### 3.5 Smoothing (`smoother.py`)
+
+1. **Shortcutting.** A greedy forward pull: from each waypoint, jump to the farthest later
+   waypoint that is in line of sight and whose cost does not exceed the original sub-path's.
+2. **B-spline.** A clamped cubic B-spline through the shortcut points. Each spline piece,
+   sampled at half a voxel, must pass `segment_free`. If one fails, the control polygon is
+   refined by Chaikin corner cutting, up to `max_refine` times. Otherwise the spline is
+   dropped and the shortcut path is kept.
+
+Start and goal connectors are never smoothed.
+
+### 3.6 Coverage (`coverage.py`, PRD 10.7)
+
+**Regions.**
+- *Target* = task polygon minus obstacles. Obstacles are buffered hazards and voxels
+  blocked at the sweep altitude (`VoxelGrid.blocked_footprint`).
+- *Flyable* = the polygon grown by half a swath, minus the obstacles.
+
+**Lanes.**
+- Lane spacing is `≤ footprint·(1 − overlap)`, and the outer lanes are inset by half a
+  swath.
+- Each lane spans its swath strip's extent within the target, clipped to the flyable
+  region.
+- Pieces on consecutive lanes that overlap one-to-one form a boustrophedon cell (Choset,
+  2000). A split or merge around an obstacle starts a new cell.
+
+**Sweep angle.** The candidates are every polygon edge direction plus a 15° fan. The
+planner keeps the angle with the fewest lane pieces, then the shortest total lane length.
+
+**Route.** Each cell is flown as a zigzag. Cells are ordered greedily by nearest entry.
+Transits that cross an obstacle are routed by the `connector` (a planner).
+
+**k-way split.** The route is cut where each UAV's share of length is in proportion to
+`1/energy_per_m`, so all shares have equal energy, and each UAV gets a contiguous piece.
+
+**Metric.** `coverage_fraction` is the area of `∪ lanes ⊕ (swath/2)`, intersected with the
+target, divided by the target area.
+
+### 3.7 Deconfliction (`deconflict.py`)
+
+A `TimedPath` is linear between waypoints with absolute times.
+
+**Candidate pairs.** `ReservationTable` books the 3D cells (edge at least
+`min_separation_m`) that a path occupies in each `slot_s` time slot. A query looks in
+neighbouring cells and slots.
+
+**Exact check.** For each candidate pair, the table computes the exact minimum distance:
+relative motion is linear between the merged breakpoints, so each piece has a closed form.
+
+**Resolution.** Requests are handled in priority order:
+1. Keep the path if it is clear.
+2. Otherwise replan in each other altitude band (`z_min = z_max = band`), nearest first.
+3. Otherwise hold at the start for `wait_step_s, 2·wait_step_s, …` up to `max_wait_s`.
+4. Otherwise book the path as `unresolved`.
+
+---
+
+## 4. Cost Oracle (Phase 3, `src/uavsim/cost/`)
+
+### 4.1 Fast mode (PRD 10.1)
+
+For a leg `a → b`:
+- **Horizontal distance:** `d = |ab|_xy · f_region`.
+- **Wind:** the mean of 5 samples along the line at cruise altitude, solved with the wind
+  triangle at cruise airspeed, with the `max_speed` fallback.
+- **Vertical term:** `|Δz| / climb_rate`, at climb or descent power.
+- **Risk:** the mean risk density along the line × time.
+
+A query takes about 85 µs.
+
+### 4.2 Exact mode
+
+The configured planner, with smoothing, plans the leg. The path is evaluated with the
+energy model and the grid's wind. It is stored under `path_ref`. An unreachable leg returns
+an infeasible estimate (∞ time and energy) and does not raise.
+
+### 4.3 Calibration (`calibration.py`)
+
+For each class, the oracle runs exact queries on random free-voxel pairs at band altitudes,
+at least 300 m apart. For each pair it computes
+
+`r = (E_exact − E_vertical) / E_horizontal(f = 1)`
+
+so the factor absorbs both the longer ground track and the climbs over obstacles.
+- Each region (`region_size_m`, keyed by the leg's midpoint) takes the median `r` of its
+  samples, if it has at least `min_region_samples`.
+- Other legs use the global median.
+- Factors are clamped to [0.5, 5].
+- Calibrations save to and load from JSON.
+
+**Default map results** (100 calibration pairs and 100 held-out pairs per class):
+
+| Class | Within ±15% | Median error | p90 error |
+|---|---|---|---|
+| SCOUT | 100% | 1.7% | 5.6% |
+| HEAVY | 99% | 1.5% | 6.0% |
+| RELAY | 100% | 2.1% | 6.9% |
+| VTOL | 98% | 1.4% | 4.0% |
+
+### 4.4 Caching
+
+An LRU cache (`cache_size`) is keyed by fidelity, class, payload (0.01 kg) and both
+endpoints snapped to the voxel lattice. `set_grid` clears it when `(hazard_key, wind_epoch)`
+changes. `as_leg_cost()` adapts the oracle to `EnergyManager`'s leg-cost hook.
+
+### 4.5 References
+
+- P. E. Hart, N. J. Nilsson, B. Raphael, "A Formal Basis for the Heuristic Determination of
+  Minimum Cost Paths," *IEEE Trans. SSC*, 4(2), 1968.
+- A. Nash, S. Koenig, C. Tovey, "Lazy Theta*: Any-Angle Path Planning and Path Length
+  Analysis in 3D," *AAAI*, 2010.
+- S. Koenig, M. Likhachev, "D* Lite," *AAAI*, 2002.
+- J. Amanatides, A. Woo, "A Fast Voxel Traversal Algorithm for Ray Tracing,"
+  *Eurographics*, 1987.
+- H. Choset, "Coverage of Known Spaces: The Boustrophedon Cellular Decomposition,"
+  *Autonomous Robots*, 9, 2000.

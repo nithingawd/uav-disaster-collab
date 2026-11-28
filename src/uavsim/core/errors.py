@@ -23,3 +23,11 @@ class EnergyModelError(UavsimError):
 
 class StationError(UavsimError):
     """A station booking is impossible (unknown or offline station, no swap capability)."""
+
+
+class RoutingError(UavsimError):
+    """A path query is malformed or the routing grid cannot serve it."""
+
+
+class NoPathError(RoutingError):
+    """No collision-free path exists (or the start or goal lies inside an obstacle)."""

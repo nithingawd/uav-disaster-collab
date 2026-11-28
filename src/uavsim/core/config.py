@@ -169,14 +169,52 @@ class CostWeights(_Model):
     risk: NonNegFloat = 2.0
 
 
+class CoverageConfig(_Model):
+    """``routing.coverage:`` (extension, ADR 0007). SAR flies lower and slower (PRD 10.7)."""
+
+    overlap: Annotated[float, Field(ge=0, lt=1)] = 0.2
+    survey_altitude_m: PosFloat = 90.0
+    survey_speed_mps: PosFloat | None = None  # None = the UAV's cruise speed
+    sar_altitude_m: PosFloat = 60.0
+    sar_speed_mps: PosFloat = 8.0
+
+
+class DeconflictionConfig(_Model):
+    """``routing.deconfliction:`` (extension, ADR 0007)."""
+
+    slot_s: PosFloat = 2.0
+    wait_step_s: PosFloat = 10.0
+    max_wait_s: NonNegFloat = 120.0
+
+
 class RoutingConfig(_Model):
-    """``routing:`` section."""
+    """``routing:`` section.
+
+    ``vertical_res_m``, ``obstacle_clearance_m``, ``risk_range_m``, ``coverage`` and
+    ``deconfliction`` extend PRD 11 (ADR 0007).
+    """
 
     planner: str = "theta_star_3d"
     cost_weights: CostWeights = CostWeights()
     hazard_buffer_m: NonNegFloat = 50.0
     min_separation_m: PosFloat = 15.0
     smoothing: bool = True
+    vertical_res_m: PosFloat = 10.0
+    obstacle_clearance_m: NonNegFloat = 10.0
+    risk_range_m: NonNegFloat = 150.0
+    coverage: CoverageConfig = CoverageConfig()
+    deconfliction: DeconflictionConfig = DeconflictionConfig()
+
+
+class CostConfig(_Model):
+    """``cost:`` section, the Cost Oracle (extension, ADR 0007)."""
+
+    fidelity: Literal["fast", "exact"] = "fast"
+    cache_size: Annotated[int, Field(ge=1)] = 100_000
+    region_size_m: PosFloat = 2500.0
+    default_detour: Annotated[float, Field(ge=1)] = 1.1
+    calibration_samples: Annotated[int, Field(ge=1)] = 200
+    min_region_samples: Annotated[int, Field(ge=1)] = 5
 
 
 class AlnsConfig(_Model):
@@ -250,6 +288,7 @@ class Config(_Model):
     stations: tuple[StationConfig, ...]
     energy: EnergyConfig = EnergyConfig()
     routing: RoutingConfig = RoutingConfig()
+    cost: CostConfig = CostConfig()
     allocation: AllocationConfig = AllocationConfig()
     coordination: CoordinationConfig = CoordinationConfig()
     replanning: ReplanningConfig = ReplanningConfig()
