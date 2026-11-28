@@ -11,6 +11,12 @@ remaining route of a 2 km+ transit, with the UAV 20% of the way along:
 - ``on_path``: a 150-300 m fire centred on the route.
 - ``near_route``: a 100-300 m fire within 1 km of the route.
 - ``growth``: an existing nearby fire grows by 20 m (one 40 s hazard update).
+
+The PRD 14 gate (>= 3x, median) is measured on ``off_route`` (ADR 0007 amendment, chosen by
+the owner in Phase 4): a 100-200 m fire centred 1.0-2.5 km from the remaining route, and at
+least 1 km from it. The other scenarios are reported only:
+- ``off_route_growth``: such a fire grows by 20 m.
+- ``on_path``, ``near_route`` and ``growth`` (above).
 """
 
 import copy
@@ -24,6 +30,7 @@ from typing import Any
 
 import numpy as np
 import pytest
+from shapely.geometry import LineString, Point
 
 import uavsim.energy  # noqa: F401  (registers energy models)
 from uavsim.core.errors import NoPathError
@@ -146,7 +153,17 @@ def _dstar_case(kind, a, b, g, spec, model, cfg, rng):
     s1 = _along(p0, 0.2)
     hz = copy.deepcopy(g.hazards)
     p = _along(p0, 0.2 + 0.8 * rng.random()) if kind != "on_path" else _along(p0, 0.5)
-    if kind == "on_path":
+    if kind in ("off_route", "off_route_growth"):
+        line = LineString([(q.x, q.y) for q in p0.waypoints])
+        cx = cy = r = 0.0
+        for _ in range(200):
+            q = _along(p0, 0.2 + 0.8 * rng.random())
+            ang, d = 2 * math.pi * rng.random(), 1000 + 1500 * rng.random()
+            cx, cy, r = q.x + d * math.cos(ang), q.y + d * math.sin(ang), 100 + 100 * rng.random()
+            if 200 < cx < 9800 and 200 < cy < 9800 and line.distance(Point(cx, cy)) > 1000:
+                break
+        hz.add_fire(FireHazard("Fx", cx, cy, r))
+    elif kind == "on_path":
         hz.add_fire(FireHazard("Fx", p.x, p.y, 150 + 150 * rng.random()))
     elif kind == "near_route":
         ang, d = 2 * math.pi * rng.random(), 1000 * rng.random()
@@ -159,7 +176,7 @@ def _dstar_case(kind, a, b, g, spec, model, cfg, rng):
         hz.add_fire(FireHazard("Fx", p.x + 450, p.y, 200.0))
     g1 = g.with_hazards(hz)
     try:
-        if kind == "growth":  # absorb the fire, then time its growth
+        if kind in ("growth", "off_route_growth"):  # absorb the fire, then time its growth
             if not g1.is_free(g1.voxel_at(s1)):
                 return None
             ds.set_grid(g1)
@@ -185,12 +202,16 @@ def _dstar_case(kind, a, b, g, spec, model, cfg, rng):
     return t_ds, t_a, abs(p1.search_cost - q1.search_cost) <= 1e-6 * q1.search_cost
 
 
+GATED = "off_route"
+REPORTED = ("off_route_growth", "on_path", "near_route", "growth")
+
+
 def test_dstar_replan_speedup(bench):
     w, g, spec, pairs, model = bench
     rng = make_rng(2, "dstar-bench")
     _dstar_case("near_route", *pairs[0], g, spec, model, w.cfg, rng)  # warm-up
     out = {}
-    for kind in ("on_path", "near_route", "growth"):
+    for kind in (GATED, *REPORTED):
         rows = [
             r for a, b in pairs[:25] if (r := _dstar_case(kind, a, b, g, spec, model, w.cfg, rng))
         ]
@@ -203,12 +224,8 @@ def test_dstar_replan_speedup(bench):
             "speedup_ratio_of_medians": float(np.median(t_a) / np.median(t_ds)),
         }
     RESULTS["dstar_lite"] = out
-    best = max(v["speedup_ratio_of_medians"] for v in out.values())
-    if best < 3.0:
-        pytest.xfail(
-            f"D* Lite speed-up {best:.2f}x < 3x target (correctness verified); see ADR 0007 and "
-            "docs/progress/phase-3.md"
-        )
+    speedup = out[GATED]["speedup_ratio_of_medians"]
+    assert speedup >= 3.0 / PERF_SCALE, f"D* Lite {GATED} speed-up {speedup:.2f}x < 3x"
 
 
 def test_fast_oracle_accuracy(bench):

@@ -1,0 +1,340 @@
+"""Local safety reflexes that override the plan (PRD 9.9).
+
+- **Emergency return.** If ``SoC - E_home * emergency_factor < E_res``, the agent aborts its
+  plan and flies to the online station that is cheapest to reach by a planned path, then
+  charges (or swaps). If no online station is within reach, it lands at an offline one and
+  waits. If none at all is within reach, it makes an emergency landing on open ground.
+  - ``E_home`` is the fast Cost Oracle energy to that station's pad.
+  - ``E_res = floor + reserve(0)``: the battery floor plus the reserve policy's fixed part.
+    This is 20% of capacity for ``static``, and the 5% margin for ``dynamic``.
+  - The dynamic policy's ``1.3 * E_home`` term is what the planner keeps. The reflex fires
+    below ``1.2 * E_home``, so it does not fire on a plan that is going as predicted.
+  - The check runs every ``agents.reflex_period_s``.
+  - Extension (ADR 0009): a UAV already flying to a charger is re-checked against its
+    remaining route. If the route needs more than the usable energy left, the return is
+    redone (a nearer station, or a landing).
+- **Collision avoidance.** For each pair of airborne UAVs, the closest point of approach over
+  the next ``avoid_lookahead_s`` is computed from their current velocities. If it is below
+  ``routing.min_separation_m``, the UAV with the lower id climbs ``avoid_step_m``. It
+  descends instead if the climb would enter a hazard. The offset is held for
+  ``avoid_hold_s`` after the last conflict, then removed.
+- **Lost link.** A UAV with no path to a ground station keeps executing its plan for
+  ``coordination.lost_link_timeout_s``.
+  - After the timeout, a UAV that is working on a task finishes that step and then returns.
+  - A UAV in transit returns at once. A landed UAV stays where it is.
+  - Phase 6 adds local CBBA between the disconnected UAVs as the first option.
+"""
+
+import itertools
+import math
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
+from typing import Literal
+
+from uavsim.agents.uav_agent import EventSink, UAVAgent
+from uavsim.core.config import Config
+from uavsim.core.types import PlanStep, UAVPlan, Vec3
+from uavsim.cost.oracle import CostOracle
+from uavsim.energy.manager import EnergyManager
+from uavsim.energy.stations import StationRuntime
+from uavsim.routing.base import Path
+from uavsim.routing.navigator import Navigator
+from uavsim.world.hazards import HazardManager
+
+
+@dataclass
+class ReflexContext:
+    """Services the reflexes use.
+
+    ``station_ok(id)`` is False for a station that cannot be used now, for example one
+    swallowed by a fire. Being offline is tracked separately: a UAV may still land at an
+    offline station and wait there.
+    """
+
+    cfg: Config
+    navigator: Navigator
+    oracle: CostOracle
+    energy: EnergyManager
+    stations: StationRuntime
+    hazards: HazardManager
+    emit: EventSink
+    station_ok: Callable[[str], bool] = lambda _sid: True
+
+
+# --- emergency return -------------------------------------------------------------------
+
+_ROUTE_MARGIN = 1.1  # wind and turns on the remaining route of a return
+
+
+def reserve_floor_wh(agent: UAVAgent, energy: EnergyManager) -> float:
+    """``E_res`` of the emergency rule: battery floor plus the reserve's fixed part."""
+    bm = agent.battery.model
+    return bm.floor_wh + energy.reserve.reserve_wh(bm, 0.0)
+
+
+def home_options(
+    agent: UAVAgent, rc: ReflexContext, t: float, include_offline: bool = False
+) -> list[tuple[float, str, Vec3]]:
+    """``(fast energy_wh, station_id, pad)`` per usable station, cheapest first.
+
+    Only online stations unless ``include_offline``.
+    """
+    out: list[tuple[float, str, Vec3]] = []
+    for sid in rc.stations.station_ids():
+        st = rc.stations.station(sid)
+        if not rc.station_ok(sid) or (not st.online and not include_offline):
+            continue
+        pad = rc.navigator.pad(agent.id, st)
+        est = rc.oracle.fast(agent.spec, agent.uav.pos, pad, t, agent.uav.payload_kg)
+        if est.feasible:
+            out.append((est.energy_wh, sid, pad))
+    out.sort()
+    return out
+
+
+def needs_emergency_return(agent: UAVAgent, rc: ReflexContext, t: float) -> bool:
+    """True if the emergency-return rule (PRD 9.9) fires for ``agent`` now."""
+    if not agent.alive or not agent.airborne or agent.rtb or agent.heading_to_charge():
+        return False
+    opts = home_options(agent, rc, t)
+    if not opts:
+        return True
+    e_home = opts[0][0]
+    factor = rc.cfg.agents.emergency_factor
+    return agent.battery.soc_wh - factor * e_home < reserve_floor_wh(agent, rc.energy)
+
+
+def route_energy_wh(agent: UAVAgent) -> float:
+    """Energy to fly the rest of the current step's route at cruise (still air) plus a 10%
+    margin. Used to check that a UAV heading to a charger will get there."""
+    pts = [agent.uav.pos, *agent.route]
+    length = sum(math.dist(a, b) for a, b in itertools.pairwise(pts))
+    spec = agent.spec
+    p = agent.ctx.model.power(spec, spec.cruise_speed, 0.0, agent.uav.payload_kg, False)
+    per_m = agent.battery.model.draw_wh(p, 1.0) / spec.cruise_speed
+    return _ROUTE_MARGIN * length * per_m
+
+
+def return_to_station(agent: UAVAgent, rc: ReflexContext, t: float, reason: str) -> bool:
+    """Abort the plan and fly to a station, then charge there (or swap).
+
+    Every usable station gets a planned path. The choice, in order:
+    1. the online station whose path needs the least energy, if it is within the usable
+       energy left;
+    2. otherwise an offline station within reach: the UAV lands there and waits;
+    3. otherwise an emergency landing on the nearest open ground (``emergency_land``).
+
+    Returns False only if even the landing is impossible.
+    """
+    agent.absorb_offset()
+    usable = agent.battery.soc_wh - agent.battery.model.floor_wh
+    found: list[tuple[int, float, str, Vec3, Path]] = []
+    for _, sid, pad in home_options(agent, rc, t, include_offline=True):
+        path = rc.navigator.plan(agent.uav.pos, pad, agent.spec, t, agent.uav.payload_kg)
+        if path is None or not path.feasible or path.energy_wh * _ROUTE_MARGIN > usable:
+            continue
+        tier = 0 if rc.stations.station(sid).online else 1
+        found.append((tier, path.energy_wh, sid, pad, path))
+    if not found:
+        return emergency_land(agent, rc, t, reason)
+    _, e_wh, sid, pad, path = min(found, key=lambda f: (f[0], f[1], f[2]))
+    cap = agent.battery.model.capacity_wh
+    kind: Literal["SWAP", "CHARGE"] = "SWAP" if rc.stations.can_swap(sid) else "CHARGE"
+    arrive = t + path.time_s
+    soc_arrive = agent.battery.soc_wh - path.energy_wh
+    plan = UAVPlan(
+        agent.id,
+        (
+            PlanStep("GOTO", sid, path.waypoints, t, arrive, path.energy_wh, soc_arrive),
+            PlanStep(kind, sid, (pad,), arrive, arrive, 0.0, cap),
+        ),
+    )
+    agent.dispatch(plan, t, rtb=True)
+    rc.emit(
+        t,
+        "EMERGENCY_RETURN" if reason == "emergency" else "LOST_LINK_RETURN",
+        {
+            "uav": agent.id,
+            "station": sid,
+            "soc_wh": agent.battery.soc_wh,
+            "path_energy_wh": e_wh,
+            "reason": reason,
+        },
+    )
+    if reason == "emergency":
+        agent.stats.emergency_returns += 1
+    else:
+        agent.stats.lost_link_returns += 1
+    return True
+
+
+def emergency_land(agent: UAVAgent, rc: ReflexContext, t: float, reason: str) -> bool:
+    """Land on the nearest open ground (street or park, clear of hazards and floods).
+
+    This is the last resort when no station can be reached on the energy left. The UAV
+    then stays landed for the rest of the run, and the landing is counted
+    (``emergency_landings``).
+    """
+    buf = rc.cfg.routing.hazard_buffer_m
+    p = agent.uav.pos
+
+    def unsafe(q: Vec3) -> bool:
+        return rc.hazards.is_blocked(q, buf) or rc.hazards.is_flooded(q)
+
+    spot = rc.navigator.landing_point(p, unsafe)
+    path = None
+    if spot is not None:
+        path = rc.navigator.plan(p, spot, agent.spec, t, agent.uav.payload_kg)
+    if path is None or spot is None:
+        below = Vec3(p.x, p.y, 0.0)
+        if not rc.navigator.grid.map.segment_clear(p, below) or unsafe(below):
+            rc.emit(t, "RETURN_FAILED", {"uav": agent.id, "reason": reason})
+            return False
+        spot = below
+        path = rc.navigator.planner.evaluate([p, below], agent.spec, agent.uav.payload_kg, t)
+    arrive = t + path.time_s
+    plan = UAVPlan(
+        agent.id,
+        (
+            PlanStep(
+                "GOTO",
+                "LAND",
+                path.waypoints,
+                t,
+                arrive,
+                path.energy_wh,
+                agent.battery.soc_wh - path.energy_wh,
+            ),
+        ),
+    )
+    agent.dispatch(plan, t, rtb=True)
+    agent.stats.emergency_landings += 1
+    rc.emit(
+        t,
+        "EMERGENCY_LANDING",
+        {"uav": agent.id, "soc_wh": agent.battery.soc_wh, "at": list(spot), "reason": reason},
+    )
+    return True
+
+
+def emergency_return(agent: UAVAgent, rc: ReflexContext, t: float) -> bool:
+    """Run the energy reflexes; True if one fired.
+
+    - PRD 9.9: the emergency return, for a UAV that is not already heading to a charger.
+    - Extension (ADR 0009): a UAV heading to a charger whose remaining route needs more
+      than its usable energy lands at once.
+    """
+    if not agent.alive or not agent.airborne:
+        return False
+    if needs_emergency_return(agent, rc, t):
+        return return_to_station(agent, rc, t, "emergency")
+    s = agent.step
+    if (
+        agent.heading_to_charge()
+        and s is not None
+        and s.kind == "GOTO"
+        and agent.battery.soc_wh - route_energy_wh(agent) < agent.battery.model.floor_wh
+    ):
+        if agent.rtb:  # the return already took the best station: land instead
+            return emergency_land(agent, rc, t, "emergency")
+        return return_to_station(agent, rc, t, "emergency")
+    return False
+
+
+# --- collision avoidance ----------------------------------------------------------------
+
+
+def closest_approach(
+    p1: Vec3, v1: Vec3, p2: Vec3, v2: Vec3, horizon_s: float
+) -> tuple[float, float]:
+    """``(min_distance, t)`` of two constant-velocity points over ``[0, horizon_s]``."""
+    dp = (p2.x - p1.x, p2.y - p1.y, p2.z - p1.z)
+    dv = (v2.x - v1.x, v2.y - v1.y, v2.z - v1.z)
+    vv = dv[0] ** 2 + dv[1] ** 2 + dv[2] ** 2
+    tc = 0.0 if vv < 1e-12 else -(dp[0] * dv[0] + dp[1] * dv[1] + dp[2] * dv[2]) / vv
+    tc = min(max(tc, 0.0), horizon_s)
+    d = math.sqrt(sum((dp[i] + dv[i] * tc) ** 2 for i in range(3)))
+    return d, tc
+
+
+def avoid_collisions(
+    agents: Sequence[UAVAgent], rc: ReflexContext, t: float
+) -> list[tuple[str, str, float]]:
+    """Apply the lower-id-climbs rule; return the ``(climber, other, cpa_m)`` conflicts.
+
+    ``agents`` must be in id order (deterministic).
+    """
+    acfg = rc.cfg.agents
+    sep = rc.cfg.routing.min_separation_m
+    live = [a for a in agents if a.alive and a.airborne]
+    conflicts: list[tuple[str, str, float]] = []
+    for i, a in enumerate(live):
+        for b in live[i + 1 :]:
+            pa, pb = a.uav.pos, b.uav.pos
+            reach = sep + acfg.avoid_lookahead_s * (_speed(a) + _speed(b))
+            if abs(pa.x - pb.x) > reach or abs(pa.y - pb.y) > reach or abs(pa.z - pb.z) > reach:
+                continue
+            d, _ = closest_approach(pa, a.uav.vel, pb, b.uav.vel, acfg.avoid_lookahead_s)
+            if d >= sep:
+                continue
+            low = a if a.id < b.id else b
+            other = b if low is a else a
+            _step_aside(low, rc, t)
+            conflicts.append((low.id, other.id, d))
+    for a in live:
+        if a.z_off_target != 0.0 and t > a.avoid_until:
+            a.set_avoidance(0.0, -math.inf)
+    return conflicts
+
+
+def _speed(a: UAVAgent) -> float:
+    v = a.uav.vel
+    return math.sqrt(v.x * v.x + v.y * v.y + v.z * v.z)
+
+
+def _step_aside(agent: UAVAgent, rc: ReflexContext, t: float) -> None:
+    acfg = rc.cfg.agents
+    hold = t + acfg.avoid_hold_s
+    if agent.z_off_target != 0.0:  # already avoiding: keep the offset longer
+        agent.set_avoidance(agent.z_off_target, hold)
+        return
+    p = agent.uav.pos
+    up = Vec3(p.x, p.y, p.z + acfg.avoid_step_m)
+    if not rc.hazards.is_blocked(up):
+        agent.set_avoidance(acfg.avoid_step_m, hold)
+        return
+    down = Vec3(p.x, p.y, p.z - acfg.avoid_step_m)
+    if (
+        down.z > 0
+        and not rc.hazards.is_blocked(down)
+        and not rc.navigator.grid.map.is_occupied(down)
+    ):
+        agent.set_avoidance(-acfg.avoid_step_m, hold)
+
+
+# --- lost link ----------------------------------------------------------------------------
+
+
+def lost_link(agent: UAVAgent, connected: bool, rc: ReflexContext, t: float) -> None:
+    """Track link state and apply the lost-link behaviour after the timeout."""
+    if connected or not agent.alive:
+        agent.disconnected_since = None
+        return
+    if agent.disconnected_since is None:
+        agent.disconnected_since = t
+        return
+    if t - agent.disconnected_since < rc.cfg.coordination.lost_link_timeout_s:
+        return
+    if agent.rtb or agent.heading_to_charge() or agent.return_after_step:
+        return
+    if not agent.airborne and agent.step is None:
+        return
+    s = agent.step
+    working = s is not None and s.kind in ("DO_TASK", "PICKUP", "DROP") and agent.phase != "travel"
+    sweeping = agent.action is not None and agent.action.airspeed is not None
+    if working or sweeping:
+        agent.return_after_step = True
+        rc.emit(t, "LOST_LINK", {"uav": agent.id, "action": "finish_step_then_return"})
+        return
+    rc.emit(t, "LOST_LINK", {"uav": agent.id, "action": "return"})
+    return_to_station(agent, rc, t, "lost_link")

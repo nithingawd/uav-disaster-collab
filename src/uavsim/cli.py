@@ -107,5 +107,59 @@ def plot_energy(
         console.print(f"wrote {p}", markup=False)
 
 
+@app.command("run")
+def run_cmd(
+    config: Annotated[Path, typer.Option(help="Run config YAML.")] = Path("configs/default.yaml"),
+    algorithm: Annotated[
+        str | None, typer.Option(help="Allocator (overrides allocation.algorithm).")
+    ] = None,
+    seed: Annotated[int | None, typer.Option(help="Override sim.seed.")] = None,
+    duration: Annotated[float | None, typer.Option(help="Override sim.duration_s.")] = None,
+    scenario: Annotated[Path | None, typer.Option(help="Override the scenario file.")] = None,
+    out_dir: Annotated[Path | None, typer.Option(help="Override logging.out_dir.")] = None,
+    validate_plans: Annotated[
+        bool, typer.Option("--validate-plans", help="Check every new plan with the validator.")
+    ] = False,
+) -> None:
+    """Run a simulation headless and write runs/<run_id>/."""
+    from rich.table import Table
+
+    from uavsim.core.config import load_config
+    from uavsim.sim.runner import run, with_overrides
+
+    try:
+        cfg = with_overrides(load_config(config), algorithm, seed, duration, scenario)
+        result = run(cfg, out_dir=out_dir, validate_plans=validate_plans)
+    except UavsimError as exc:
+        console.print(str(exc), markup=False)
+        raise typer.Exit(code=2) from exc
+    s = result.summary
+    table = Table(
+        title=f"{s['run']['scenario']} / {s['run']['algorithm']} / seed {s['run']['seed']}"
+    )
+    table.add_column("KPI")
+    table.add_column("value", justify="right")
+    for k, v in s["kpis"].items():
+        if isinstance(v, dict):
+            v = ", ".join(f"{kk}={_fmt(vv)}" for kk, vv in v.items())
+        table.add_row(k, _fmt(v))
+    console.print(table)
+    c = s["counts"]
+    console.print(
+        f"collisions={c['collisions']}  depletions={s['kpis']['battery_depletion_events']}  "
+        f"incursion_ticks={c['hazard_incursion_ticks']}  wall={s['timing']['wall_s']:.1f}s",
+        markup=False,
+    )
+    console.print(f"wrote {result.run_dir}", markup=False)
+
+
+def _fmt(v: object) -> str:
+    if v is None:
+        return "-"
+    if isinstance(v, float):
+        return f"{v:.4g}"
+    return str(v)
+
+
 if __name__ == "__main__":  # pragma: no cover
     app()

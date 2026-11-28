@@ -45,6 +45,10 @@ class SimConfig(_Model):
     dt_s: PosFloat = 1.0
     duration_s: PosFloat = 5400.0
     realtime_factor: NonNegFloat = 0.0
+    # Extensions (ADR 0009): how often the engine refreshes the planning grid's hazards
+    # and wind. Hazard events and no-fly-zone activations also refresh it at once.
+    grid_refresh_s: PosFloat = 60.0
+    wind_refresh_s: PosFloat = 300.0
 
     @model_validator(mode="after")
     def _dt_fits(self) -> Self:
@@ -191,7 +195,7 @@ class RoutingConfig(_Model):
     """``routing:`` section.
 
     ``vertical_res_m``, ``obstacle_clearance_m``, ``risk_range_m``, ``coverage`` and
-    ``deconfliction`` extend PRD 11 (ADR 0007).
+    ``deconfliction`` extend PRD 11 (ADR 0007); ``nfz_lookahead_s`` extends it in ADR 0009.
     """
 
     planner: str = "theta_star_3d"
@@ -202,6 +206,7 @@ class RoutingConfig(_Model):
     vertical_res_m: PosFloat = 10.0
     obstacle_clearance_m: NonNegFloat = 10.0
     risk_range_m: NonNegFloat = 150.0
+    nfz_lookahead_s: NonNegFloat = 600.0
     coverage: CoverageConfig = CoverageConfig()
     deconfliction: DeconflictionConfig = DeconflictionConfig()
 
@@ -250,6 +255,8 @@ class AllocationConfig(_Model):
     cbba: CbbaConfig = CbbaConfig()
     objective_weights: ObjectiveWeights = ObjectiveWeights()
     priority_weight_base: Annotated[float, Field(gt=1)] = 2.0
+    # Extension (ADR 0009): exact (path-planned) candidate builds per UAV per round.
+    max_exact_tries: Annotated[int, Field(ge=1)] = 3
 
 
 class CoordinationConfig(_Model):
@@ -268,6 +275,26 @@ class ReplanningConfig(_Model):
     replan_budget_ms: PosFloat = 2000.0
     soc_deviation_threshold: Fraction = 0.10
     min_dwell_s: NonNegFloat = 20.0
+
+
+class AgentsConfig(_Model):
+    """``agents:`` section: UAV execution and local safety reflexes (extension, ADR 0009).
+
+    PRD 9.9 gives the emergency factor (1.2) and the minimum separation
+    (``routing.min_separation_m``); the other values are engineering choices.
+    """
+
+    max_accel_mps2: PosFloat = 3.0
+    emergency_factor: Annotated[float, Field(ge=1)] = 1.2
+    reflex_period_s: PosFloat = 5.0
+    collision_distance_m: PosFloat = 5.0
+    avoid_lookahead_s: PosFloat = 6.0
+    avoid_step_m: PosFloat = 20.0
+    avoid_hold_s: NonNegFloat = 15.0
+    sar_scan_interval_s: PosFloat = 300.0
+    pad_spacing_m: PosFloat = 25.0
+    departure_interval_s: NonNegFloat = 10.0
+    route_check_buffer_frac: Annotated[float, Field(ge=0, le=1)] = 0.5
 
 
 class LoggingConfig(_Model):
@@ -292,6 +319,7 @@ class Config(_Model):
     allocation: AllocationConfig = AllocationConfig()
     coordination: CoordinationConfig = CoordinationConfig()
     replanning: ReplanningConfig = ReplanningConfig()
+    agents: AgentsConfig = AgentsConfig()
     scenario: Path
     logging: LoggingConfig = LoggingConfig()
 

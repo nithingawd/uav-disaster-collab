@@ -16,3 +16,25 @@ def test_hello_smoke() -> None:
     result = runner.invoke(app, ["hello"])
     assert result.exit_code == 0
     assert "installed" in result.stdout
+
+
+def test_run_command_writes_a_run(tmp_path):
+    from uavsim.cli import app
+
+    res = CliRunner().invoke(
+        app,
+        ["run", "--algorithm", "greedy_nearest", "--duration", "60", "--out-dir", str(tmp_path)],
+    )
+    assert res.exit_code == 0, res.output
+    (run_dir,) = list(tmp_path.iterdir())
+    assert (run_dir / "summary.json").is_file()
+    assert "greedy_nearest" in run_dir.name
+
+
+def test_run_command_unknown_algorithm_fails_cleanly(tmp_path):
+    from uavsim.cli import app
+
+    res = CliRunner().invoke(
+        app, ["run", "--algorithm", "nope", "--duration", "10", "--out-dir", str(tmp_path)]
+    )
+    assert res.exit_code == 2 and "unknown allocator" in res.output

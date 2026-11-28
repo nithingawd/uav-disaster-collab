@@ -9,7 +9,7 @@ import copy
 import hashlib
 import json
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any
@@ -68,6 +68,9 @@ class WorldSnapshot:
     wind_epoch: int
     wind_grid: np.ndarray
     comm_graph: "nx.Graph[str]"
+    # Extension (ADR 0009): index of the step each UAV is executing in its dispatched
+    # plan (``len(steps)`` once finished). Filled by the simulation engine.
+    plan_progress: Mapping[str, int] = field(default_factory=dict)
 
     def to_record(self) -> dict[str, Any]:
         """Canonical JSON-serialisable form (sorted, no floating-point formatting)."""
@@ -331,6 +334,14 @@ class World:
             n += 1
         return f"{prefix}-{n:02d}"
 
+    def add_task(self, task: Task) -> None:
+        """Add a task created during the run (e.g. a sensor-spawned ``CONFIRM``).
+
+        Raises:
+            EventError: If a task with the same id exists.
+        """
+        self._add_task(task)
+
     def _add_task(self, task: Task) -> None:
         if task.id in self.tasks:
             raise EventError(f"task id '{task.id}' already exists")
@@ -364,8 +375,11 @@ class World:
             if t.release_time <= self.t + 1e-9 and tid not in self.cancelled_task_ids
         }
 
-    def snapshot(self) -> WorldSnapshot:
-        """Immutable, isolated view of the current state."""
+    def snapshot(self, plan_progress: Mapping[str, int] | None = None) -> WorldSnapshot:
+        """Immutable, isolated view of the current state.
+
+        ``plan_progress`` (from the engine) is copied into the snapshot unchanged.
+        """
         grid = self.wind.grid.copy()
         grid.flags.writeable = False
         graph = nx.freeze(self.comm_graph.copy())
@@ -380,6 +394,7 @@ class World:
             wind_epoch=self.wind.epoch,
             wind_grid=grid,
             comm_graph=graph,
+            plan_progress=MappingProxyType(dict(plan_progress or {})),
         )
 
 

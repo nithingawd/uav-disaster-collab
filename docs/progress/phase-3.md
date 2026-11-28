@@ -49,7 +49,7 @@ governor, so timings vary by up to about 2× between runs. The JSON report is wr
 | Criterion | Target | Result | Evidence |
 |---|---|---|---|
 | Paths never intersect buffered NFZ or hazard geometry | 1,000 random pairs, 0 violations | **Met.** 1,000 pairs at T+45 with 1–3 extra random fires per 100 pairs. 935 planned, 0 unsafe segments. 65 rejected correctly (endpoint in a hazard or building, or no path). | `tests/property/test_paths_avoid_hazards_property.py::test_paths_avoid_hazards_property` checks against the exact world geometry, not the grid. `::test_paths_avoid_hazards_random_maps` covers 60 Hypothesis maps × all 3 planners. |
-| D* Lite replan ≥ 3× faster than a full A* (median) | ≥ 3.0× | **Not met.** On-path fire: 139 ms vs 64 ms (0.46×). Near-route fire: 51 vs 50 ms (0.99×). Fire growth of 20 m: 73 vs 61 ms (0.84×). | `tests/benchmarks/test_routing_benchmarks.py::test_dstar_replan_speedup` checks that every replan equals A*'s optimal cost, then marks the speed gate XFAIL. |
+| D* Lite replan ≥ 3× faster than a full A* (median) | ≥ 3.0× | **Not met in Phase 3**; **met after the Phase 4 redefinition** (ADR 0007 amendment). The gate scenario is now `off_route` (a fire ≥ 1 km from the route): 8.7 vs 50.2 ms (**5.8×**). Still reported, not gated: on-path 0.39×, near-route 0.98×, growth 0.83×, off-route growth 7.1×. | `tests/benchmarks/test_routing_benchmarks.py::test_dstar_replan_speedup` checks that every replan equals A*'s optimal cost, then asserts ≥ 3× on `off_route`. |
 | Coverage of the free area | ≥ 98% | **Met.** 99.0–100% on 10 shapes with and without holes; 99.7% on a 1.5 × 1.2 km default-map area, k = 3, with buildings. | `tests/unit/routing/test_coverage.py::test_coverage_at_least_98_percent`, `tests/benchmarks/...::test_coverage_on_default_map` |
 | k-way split balanced | within ±10% energy | **Met.** 0.0% deviation for k = 2, 3, 5 with mixed classes. | `test_coverage.py::test_k_way_split_balances_energy_within_10_percent` |
 | Fast oracle vs exact energy | ±15% for ≥ 90% of samples | **Met** on held-out pairs: SCOUT 100%, HEAVY 99%, RELAY 100%, VTOL 98%. Median error 1.4–2.1%. | `tests/benchmarks/...::test_fast_oracle_accuracy`, `tests/unit/cost/test_oracle.py::test_calibration_fits_and_round_trips` |
@@ -94,6 +94,19 @@ All are recorded in ADR 0007 or ADR 0008.
 - Numba is required.
 - **The D* Lite speed criterion is not met.** The benchmark protocol (three scenarios) is
   defined in ADR 0007, and the gate is reported as XFAIL. The PRD has not been changed.
+
+## Carried over to Phase 4
+
+- **Done in Phase 4:** gated on `off_route` (5.8×); see ADR 0007 amendment.
+- **Redefine the D* Lite benchmark (decided by the owner: option (a) below).** Do this in
+  the first Phase 4 commit, so it shares one CI run instead of costing an extra 9 minutes.
+  - Amend ADR 0007: the §14 gate is measured on small or off-route hazard changes. The
+    on-path case is reported but not gated.
+  - Change `tests/benchmarks/test_routing_benchmarks.py::test_dstar_replan_speedup` to
+    assert on the redefined scenario instead of `xfail`. Re-measure first: no scenario has
+    reached 3× so far, so the new scenario must be chosen and checked before the gate goes
+    in.
+  - Update the acceptance table above.
 
 ## Open issues
 

@@ -494,3 +494,118 @@ changes. `as_leg_cost()` adapts the oracle to `EnergyManager`'s leg-cost hook.
   *Eurographics*, 1987.
 - H. Choset, "Coverage of Known Spaces: The Boustrophedon Cellular Decomposition,"
   *Autonomous Robots*, 9, 2000.
+
+---
+
+## 5. Simulation engine and agents (Phase 4, `src/uavsim/sim/`, `agents/`, `allocation/greedy.py`)
+
+Decisions and parameter values are in ADR 0009.
+
+### 5.1 Tick loop (`sim/engine.py`, PRD 6.3)
+
+```
+for each tick t (dt = sim.dt_s):
+    apply due events; react (failure -> stop agent, cancel -> stop task work,
+                             station change -> sync scheduler + runtime, drop stale plans)
+    expire tasks past their hard deadline / relay window
+    refresh the planning grid (hazards every grid_refresh_s or on a hazard event / NFZ
+        switch; wind every wind_refresh_s), then check and repair every remaining route
+    reflexes: lost link; energy (every reflex_period_s); collision avoidance
+    if a UAV is available and (something changed or batch_interval_s passed):
+        plan = allocator.allocate(snapshot, executing plan, oracle, energy)
+        validate (optional); dispatch each changed UAV plan to a linked UAV
+    step every agent by dt (id order); SAR scans; station bench chargers; world.step()
+    record the tick (logs, collisions, incursions, connectivity, cumulative PWC)
+```
+
+### 5.2 Agent kinematics and energy (`agents/uav_agent.py`)
+
+Each tick is integrated piecewise along the route; one tick may cross several waypoints.
+For a segment `a -> b` with horizontal length `d_h` and climb `dz`:
+
+- **Vertical segment** (`d_h ~ 0`): move at the climb rate `c`. Power is
+  `P(|w|, c if dz > 0 else 0, hover=True)`, where `w` is the true wind at the UAV.
+- **Otherwise**:
+  - The target ground speed is `v* = wind_triangle(V_cmd, heading, w)`, falling back to
+    `max_speed` against a strong headwind. It is capped at `c * d_h / |dz|`, so the climb
+    rate holds.
+  - Before a vertical segment or the step end it is also capped at
+    `max(1, sqrt(2 * a_max * d_rem))` (braking).
+  - Speed changes by at most `a_max * dt_piece`.
+  - Power is `P(|v * heading - w|, max(v_z, 0), hover=False)`. Below wing speed, the VTOL
+    model switches to its rotors on its own.
+- **Energy**: `battery.draw_wh(P, dt_piece)`, with the Peukert-like efficiency (§1.3).
+- **Hold**: zero on the ground. In the air, `P(|w|, 0, hover=True)`.
+- **Avoidance offset**: added to the path altitude at the climb rate. Climbing adds
+  `P(0, v_z) - P(0, 0)`.
+
+`V_cmd` is the cruise speed, or the sweep speed of a SURVEY / SAR step (§3.6).
+
+### 5.3 Task and station semantics
+
+| Step | Execution | Task status |
+|---|---|---|
+| `GOTO` | fly the waypoints | — |
+| `DO_TASK` SURVEY/SAR | fly the coverage route at the sweep speed; progress = flown share | IN_PROGRESS at the sweep start, COMPLETED at its end |
+| `DO_TASK` ASSESS/CONFIRM | hover `duration_est` | IN_PROGRESS → COMPLETED |
+| `DO_TASK` RELAY | hold until the window start, then until the window end | IN_PROGRESS at the window start |
+| `PICKUP` / `DROP` | hold `duration_est / 2`, then payload `±payload_kg` | IN_PROGRESS at pickup, COMPLETED at drop |
+| `CHARGE` | land on the UAV's pad, queue FIFO for a slot, CC-CV to the predicted SoC (or full) | — |
+| `SWAP` | as `CHARGE`, then `swap_time_s` with a spare pack; the old pack recharges on the bench | — |
+
+The ledger handles the task statuses.
+- A task given up (plan replaced, reflex, failure) goes back to `PENDING`.
+- An unstarted task expires after its hard deadline. A relay expires at its window end.
+- If a station goes offline mid-charge, the UAV returns to the queue and stays landed.
+
+### 5.4 Reflexes (`agents/reflexes.py`)
+
+- **Emergency return** (PRD 9.9):
+  - The rule: `SoC - 1.2 * E_home < floor + reserve(0)`, with `E_home` the fast-oracle
+    energy to the cheapest usable online station.
+  - The station is chosen by planned-path energy, in this order:
+    1. an online station within the usable energy (with a 10% margin);
+    2. an offline station within reach (land there and wait);
+    3. an emergency landing on the nearest open ground cell, clear of hazards and floods.
+- **Return check**: a UAV heading to a charger with
+  `SoC - 1.1 * remaining_route_length * e_per_m < floor` re-plans its return. If it is
+  already on a reflex return, it lands.
+- **Collision avoidance**:
+  - For each pair of airborne UAVs, take the closest approach over `avoid_lookahead_s`:
+    `t* = clamp(-dp·dv / |dv|^2, 0, T)`, `d = |dp + dv t*|`.
+  - If `d < min_separation_m`, the lower id climbs `avoid_step_m` (it descends if a hazard
+    blocks the climb).
+  - The offset is held `avoid_hold_s` after the last conflict.
+- **Lost link**: no comm path to any station for `lost_link_timeout_s`.
+  - A UAV doing task work finishes the step, then returns.
+  - A UAV in transit returns at once.
+
+### 5.5 GreedyNearest (`allocation/greedy.py`, PRD 9.6 baseline)
+
+```
+for u in available UAVs (id order; idle or optionally charging; linked to a GCS):
+    for task in PENDING tasks u can do, by (fast time to entry, -priority, id):
+        skip if a recent exact build failed for (u, task) in the same state
+        skip unless fast_feasible(u, task)        # fast legs, approximate task points
+        build the exact plan (Navigator legs + coverage route), check is_feasible
+        if feasible: assign and stop               # at most max_exact_tries builds
+    no task: charge/swap at the cheapest reachable station
+             (in the air: forced to the cheapest-by-path station in reach;
+              on the ground: only if feasible, else stay landed)
+```
+
+The `PlanBuilder` (`allocation/base.py`) feeds the planned legs' exact time and energy
+into `EnergyManager.is_feasible`. The reserve's home-energy queries use the fast oracle.
+`PlanStep` ETAs and predicted SoC come from the feasibility report. Sweeps are timed with
+the wind-aware path integral, so `P(V) * T` matches their energy.
+
+### 5.6 Collision and incursion metrics (`metrics/recorder.py`)
+
+Within a tick, each UAV is taken to move linearly from start to end. The closest approach
+of each pair over `s ∈ [0, 1]` is `|dp + s * dv|`.
+- A collision is an approach below `collision_distance_m` (5 m).
+- A separation loss is an approach below `min_separation_m` (15 m).
+- Each is counted once per encounter.
+
+A hazard incursion is a tick end at which an airborne UAV is inside an unbuffered fire or
+an active NFZ.

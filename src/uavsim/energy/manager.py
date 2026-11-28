@@ -224,6 +224,13 @@ class EnergyManager:
         """Manager with the reserve policy and usable fraction from ``energy:``."""
         return cls(model, make_reserve_policy(cfg), stations, cfg.usable_fraction, wind, leg_cost)
 
+    def with_leg_cost(self, leg_cost: LegCostFn) -> "EnergyManager":
+        """A manager sharing this one's model, reserve, stations and wind, with other leg
+        costs (e.g. exact, path-planned legs for a plan being built)."""
+        return EnergyManager(
+            self.model, self.reserve, self.stations, self.usable_fraction, self.wind, leg_cost
+        )
+
     def _straight_line(
         self, spec: UAVSpec, payload_kg: float, a: Vec3, b: Vec3, t: float
     ) -> SegmentCost:

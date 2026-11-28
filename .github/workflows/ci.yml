@@ -18,7 +18,9 @@ jobs:
       - name: Tests
         run: uv run pytest -q
       - name: CLI smoke
-        run: uv run uavsim --version && uv run uavsim hello
+        run: |
+          uv run uavsim --version && uv run uavsim hello
+          uv run uavsim run --algorithm greedy_nearest --duration 300 --validate-plans --out-dir /tmp/uavsim-smoke
 
   frontend:
     runs-on: ubuntu-latest

@@ -11,6 +11,9 @@ A UAV that arrives before its start waits in the queue (landed, ``QUEUED``). Pac
 recharge on a separate bench charger, which does not use a slot (ADR 0006). Any pack fits
 any class.
 
+``StationRuntime`` (Phase 4) is the execution side: physical slots taken first come, first
+served, the swap-pack bench, and take-off clearances.
+
 Offline stations take no bookings, and taking a station offline cancels every
 reservation that has not finished yet. Moving a mobile station keeps its bookings but
 returns them, so their routes can be replanned.
@@ -255,3 +258,156 @@ class StationScheduler:
         books = [r for r in self._bookings[station_id] if r.pack_ready is not None]
         points = [t0] + [r.start for r in books if t0 < r.start < t1]
         return all(self._packs_out(station_id, p) < stock for p in points)
+
+
+# --------------------------------------------------------------------------------------
+# Execution-side station state (Phase 4)
+# --------------------------------------------------------------------------------------
+
+
+@dataclass
+class _Bay:
+    """Runtime state of one station: slot holders, FIFO queue and swap-pack stock."""
+
+    station: ChargingStation
+    holders: list[str]
+    queue: list[str]
+    spare: int
+    bench: list[float]  # times at which packs on the bench charger are full again
+
+
+class StationRuntime:
+    """Physical slots, queues and spare packs during a simulation run (PRD 9.3).
+
+    ``StationScheduler`` books future intervals for planning. ``StationRuntime`` is what
+    actually happens: a UAV that lands for a ``CHARGE`` or ``SWAP`` calls ``request`` each
+    tick until it gets a slot. Slots go first come, first served, so at most ``slots`` UAVs
+    hold one at any time. Swapped-out packs recharge on the bench (no slot) and return to
+    stock when full.
+
+    Args:
+        stations: Station states. They are copied; keep them in sync with ``sync``.
+    """
+
+    def __init__(self, stations: list[ChargingStation] | tuple[ChargingStation, ...]) -> None:
+        self._bays: dict[str, _Bay] = {
+            s.id: _Bay(replace(s), [], [], s.batteries or 0, []) for s in stations
+        }
+        self._last_departure: dict[str, float] = {}
+
+    # --- queries ----------------------------------------------------------------------
+
+    def station(self, station_id: str) -> ChargingStation:
+        """Current state of a station (a copy)."""
+        return replace(self._bay(station_id).station)
+
+    def station_ids(self) -> tuple[str, ...]:
+        """All station ids, in config order."""
+        return tuple(self._bays)
+
+    def occupancy(self, station_id: str) -> int:
+        """Slots in use."""
+        return len(self._bay(station_id).holders)
+
+    def queue_length(self, station_id: str) -> int:
+        """UAVs waiting for a slot."""
+        return len(self._bay(station_id).queue)
+
+    def spare_packs(self, station_id: str) -> int:
+        """Charged spare packs in stock (0 for a station that cannot swap)."""
+        return self._bay(station_id).spare
+
+    def holds_slot(self, station_id: str, uav_id: str) -> bool:
+        """True if ``uav_id`` holds a slot at ``station_id``."""
+        return uav_id in self._bay(station_id).holders
+
+    def can_swap(self, station_id: str) -> bool:
+        """True if the station is online, swap-capable and has a charged spare pack."""
+        b = self._bay(station_id)
+        return b.station.online and b.station.swap_time_s is not None and b.spare > 0
+
+    def near(self, pos: Vec3, within_m: float) -> str | None:
+        """Id of the closest station within ``within_m`` (horizontal), or ``None``."""
+        best: tuple[float, str] | None = None
+        for sid, b in self._bays.items():
+            d = math.hypot(b.station.pos.x - pos.x, b.station.pos.y - pos.y)
+            if d <= within_m and (best is None or d < best[0]):
+                best = (d, sid)
+        return best[1] if best else None
+
+    # --- mutations --------------------------------------------------------------------
+
+    def request_departure(self, station_id: str, t: float, interval_s: float) -> bool:
+        """Take-off clearance: at most one departure per station every ``interval_s``."""
+        last = self._last_departure.get(station_id)
+        if last is not None and t - last < interval_s - _EPS_S:
+            return False
+        self._last_departure[station_id] = t
+        return True
+
+    def request(self, station_id: str, uav_id: str) -> bool:
+        """Ask for a slot; join the queue if needed. Returns True once the slot is held.
+
+        Raises:
+            StationError: If the station is unknown.
+        """
+        b = self._bay(station_id)
+        if uav_id in b.holders:
+            return True
+        if not b.station.online:
+            return False
+        if uav_id not in b.queue:
+            b.queue.append(uav_id)
+        if len(b.holders) < b.station.slots and b.queue[0] == uav_id:
+            b.queue.pop(0)
+            b.holders.append(uav_id)
+            return True
+        return False
+
+    def release(self, station_id: str, uav_id: str) -> None:
+        """Leave the slot or the queue (no-op if the UAV holds neither)."""
+        b = self._bay(station_id)
+        if uav_id in b.holders:
+            b.holders.remove(uav_id)
+        if uav_id in b.queue:
+            b.queue.remove(uav_id)
+
+    def take_pack(self, station_id: str, recharge_s: float, t: float) -> bool:
+        """Swap: take a spare pack and put the old one on the bench until ``t + recharge_s``.
+
+        Returns False (and changes nothing) if no spare pack is in stock.
+        """
+        b = self._bay(station_id)
+        if not self.can_swap(station_id):
+            return False
+        b.spare -= 1
+        b.bench.append(t + recharge_s)
+        return True
+
+    def step(self, t: float) -> None:
+        """Return bench packs that are full by ``t`` to stock."""
+        for b in self._bays.values():
+            done = [r for r in b.bench if r <= t + _EPS_S]
+            if done:
+                b.bench = [r for r in b.bench if r > t + _EPS_S]
+                b.spare += len(done)
+
+    def sync(self, station: ChargingStation) -> tuple[str, ...]:
+        """Copy a station's online flag and position. Going offline evicts and returns every
+        slot holder and queued UAV."""
+        b = self._bay(station.id)
+        was_online = b.station.online
+        b.station.online = station.online
+        b.station.pos = station.pos
+        if was_online and not station.online:
+            evicted = (*b.holders, *b.queue)
+            b.holders.clear()
+            b.queue.clear()
+            return evicted
+        return ()
+
+    def _bay(self, station_id: str) -> _Bay:
+        try:
+            return self._bays[station_id]
+        except KeyError:
+            raise StationError(f"unknown station {station_id}") from None

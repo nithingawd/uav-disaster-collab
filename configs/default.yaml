@@ -4,6 +4,8 @@ sim:
   dt_s: 1.0
   duration_s: 5400          # 90 minutes
   realtime_factor: 0        # 0 = as fast as possible; >0 for dashboard
+  grid_refresh_s: 60        # planning-grid hazard refresh (ADR 0009)
+  wind_refresh_s: 300       # planning-grid wind refresh (ADR 0009)
 
 world:
   size_m: [10000, 10000]
@@ -57,6 +59,19 @@ coordination:
   lost_link_timeout_s: 30
   relay_planning: true
   disconnection_threshold_s: 120
+
+agents:                            # execution and reflexes (ADR 0009)
+  max_accel_mps2: 3.0
+  emergency_factor: 1.2            # PRD 9.9
+  reflex_period_s: 5
+  collision_distance_m: 5
+  avoid_lookahead_s: 6
+  avoid_step_m: 20
+  avoid_hold_s: 15
+  sar_scan_interval_s: 300
+  pad_spacing_m: 25
+  departure_interval_s: 10
+  route_check_buffer_frac: 0.5
 
 replanning:
   batch_interval_s: 30

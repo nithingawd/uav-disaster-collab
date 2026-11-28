@@ -1,6 +1,6 @@
 # 0007: Phase 3 routing, deconfliction and Cost Oracle choices
 
-- Status: accepted (the D* Lite benchmark item is pending the owner's decision; see below)
+- Status: accepted (D* Lite benchmark amended 2026-11-28, Phase 4; see below)
 - Date: 2026-11-28
 - PRD sections: §7, §9.4, §9.5, §10.1, §10.7, §11, §12, §14 Phase 3
 
@@ -101,6 +101,20 @@ takes the simplest option consistent with the PRD. The algorithms are in
   (ratios 0.4–1.4× across runs). The test records the numbers and marks the gate `xfail`,
   rather than passing silently or redefining the criterion. Whether to accept a different
   benchmark definition or keep optimising is the owner's call.
+
+**Amendment (2026-11-28, Phase 4; owner decision: redefine the benchmark)**
+- The §14 gate is measured on `off_route`: a 100-200 m fire centred 1.0-2.5 km from the
+  remaining route of the same 25 transits, and at least 1 km from it. The test asserts a
+  median speed-up of at least 3× (scaled by `UAVSIM_PERF_SCALE`), with every replan equal to
+  A*'s optimal cost.
+- Measured: 5.3-5.8× over three runs (D* about 9 ms vs A* about 50 ms). `off_route_growth`
+  (that fire grows by 20 m): 7.0-7.2×.
+- `on_path`, `near_route` and `growth` are still measured and reported, not gated
+  (0.4-1.0×). This matches where incremental search pays off: a change far from the
+  search front. A fire on the route is replanned with Theta* or A* (the default
+  planner), at no cost in correctness.
+- A small fire 300-1000 m from the route gave 3.1-3.3×. It was not chosen: that is too
+  close to the threshold for a stable gate on a machine whose timings vary by about 2×.
 
 ## Consequences
 
