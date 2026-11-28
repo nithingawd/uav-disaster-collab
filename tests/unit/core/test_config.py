@@ -192,3 +192,51 @@ def test_fleet_uav_ids(default_cfg: Config) -> None:
     assert len(ids) == 13
     assert ids[2] == ("SCOUT-03", "SCOUT", "B1")
     assert ids[-1] == ("RELAY-02", "RELAY", "B2")
+
+
+_SPEC_BASE = (
+    "classes:\n  X: {mass_empty_kg: 5, max_payload_kg: 0, battery_wh: 100, cruise_speed: 10,"
+    " max_speed: 20, climb_rate: 1, rotor_disc_area_m2: 1, n_rotors: 4,"
+    " is_fixed_wing: %s, capabilities: [camera_rgb], comm_range_m: 1, sensor_footprint_m: 1,"
+    " energy_params: {rotor: {profile_drag_coeff: 0.012, solidity: 0.05, tip_speed_mps: 100,"
+    " induced_correction: 0.1, fuselage_drag_ratio: 1}, drive_efficiency: 0.7,"
+    " avionics_w: 15%s}}\n"
+)
+_WING = (
+    ", fixed_wing: {wing_area_m2: 1, cd0: 0.03, oswald_e: 0.8, aspect_ratio: 9, cl_max: 1.3,"
+    " prop_efficiency: 0.6}"
+)
+
+
+def test_uav_specs_carry_energy_params() -> None:
+    specs = load_uav_specs(REPO_ROOT / "configs" / "uav_specs.yaml")
+    for cls, spec in specs.items():
+        assert spec.energy_params is not None, cls
+        assert (spec.energy_params.fixed_wing is not None) == spec.is_fixed_wing
+    ep = specs["SCOUT"].energy_params
+    assert ep is not None and ep.rotor.tip_speed_mps == 110 and ep.sensor_power_w == 20
+
+
+def test_fixed_wing_class_needs_wing_params(tmp_path: Path) -> None:
+    p = tmp_path / "specs.yaml"
+    p.write_text(_SPEC_BASE % ("true", ""))
+    with pytest.raises(ConfigError, match="fixed_wing must be given"):
+        load_uav_specs(p)
+    p.write_text(_SPEC_BASE % ("false", _WING))
+    with pytest.raises(ConfigError, match="is_fixed_wing is false"):
+        load_uav_specs(p)
+    p.write_text(_SPEC_BASE % ("true", _WING))
+    assert load_uav_specs(p)["X"].energy_params is not None
+
+
+def test_energy_params_ranges(tmp_path: Path) -> None:
+    p = tmp_path / "specs.yaml"
+    p.write_text(
+        (_SPEC_BASE % ("false", "")).replace("drive_efficiency: 0.7", "drive_efficiency: 1.5")
+    )
+    with pytest.raises(ConfigError, match="drive_efficiency"):
+        load_uav_specs(p)
+
+
+def test_reserve_margin_default(default_cfg: Config) -> None:
+    assert default_cfg.energy.reserve_margin_frac == 0.05

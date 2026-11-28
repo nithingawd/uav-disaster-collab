@@ -8,7 +8,7 @@ registries when those are built (ADR 0004).
 
 from itertools import pairwise
 from pathlib import Path
-from typing import Annotated, Any, Literal, Self
+from typing import Annotated, Literal, Self
 
 import yaml
 from pydantic import (
@@ -21,7 +21,13 @@ from pydantic import (
 )
 
 from uavsim.core.errors import ConfigError
-from uavsim.core.types import Capability, UAVSpec
+from uavsim.core.types import (
+    Capability,
+    EnergyParams,
+    FixedWingParams,
+    RotorParams,
+    UAVSpec,
+)
 
 PosFloat = Annotated[float, Field(gt=0)]
 NonNegFloat = Annotated[float, Field(ge=0)]
@@ -149,6 +155,8 @@ class EnergyConfig(_Model):
     reserve_policy: Literal["static", "dynamic"] = "dynamic"
     reserve_static_frac: Annotated[float, Field(ge=0, lt=1)] = 0.20
     reserve_safety_factor: Annotated[float, Field(ge=1)] = 1.3
+    # Extension (ADR 0006): the "+ margin" of the dynamic reserve, as a fraction of capacity.
+    reserve_margin_frac: Annotated[float, Field(ge=0, lt=1)] = 0.05
     policy: str = "queue_aware"
     partial_charging: bool = True
 
@@ -273,11 +281,64 @@ class Config(_Model):
         return self
 
 
+class RotorParamsConfig(_Model):
+    """``energy_params.rotor``: Zeng et al. (2019) rotor parameters."""
+
+    profile_drag_coeff: PosFloat
+    solidity: Fraction
+    tip_speed_mps: PosFloat
+    induced_correction: NonNegFloat
+    fuselage_drag_ratio: NonNegFloat
+
+    def to_params(self) -> RotorParams:
+        """Convert to the hot-path dataclass."""
+        return RotorParams(**self.model_dump())
+
+
+class FixedWingParamsConfig(_Model):
+    """``energy_params.fixed_wing``: wing parameters for fixed-wing cruise."""
+
+    wing_area_m2: PosFloat
+    cd0: PosFloat
+    oswald_e: Fraction
+    aspect_ratio: PosFloat
+    cl_max: PosFloat
+    prop_efficiency: Fraction
+
+    def to_params(self) -> FixedWingParams:
+        """Convert to the hot-path dataclass."""
+        return FixedWingParams(**self.model_dump())
+
+
+class EnergyParamsConfig(_Model):
+    """``energy_params`` of a UAV class (ADR 0006; sources in docs/algorithms.md)."""
+
+    rotor: RotorParamsConfig
+    drive_efficiency: Fraction
+    avionics_w: NonNegFloat
+    sensor_power_w: NonNegFloat = 0.0
+    peukert_k: Annotated[float, Field(ge=0, lt=0.5)] = 0.0
+    max_c_rate: PosFloat = 10.0
+    fixed_wing: FixedWingParamsConfig | None = None
+
+    def to_params(self) -> EnergyParams:
+        """Convert to the hot-path dataclass."""
+        return EnergyParams(
+            rotor=self.rotor.to_params(),
+            drive_efficiency=self.drive_efficiency,
+            avionics_w=self.avionics_w,
+            sensor_power_w=self.sensor_power_w,
+            peukert_k=self.peukert_k,
+            max_c_rate=self.max_c_rate,
+            fixed_wing=self.fixed_wing.to_params() if self.fixed_wing else None,
+        )
+
+
 class UAVSpecConfig(_Model):
     """One UAV class in ``configs/uav_specs.yaml``.
 
-    Only the fields of ``UAVSpec`` are validated here. Phase 2 adds energy-model
-    parameters under ``energy_params``, which is accepted but not interpreted yet.
+    ``energy_params`` is optional here so that a spec can be validated on its own, but the
+    energy models raise ``EnergyModelError`` for a class without it.
     """
 
     mass_empty_kg: PosFloat
@@ -292,7 +353,7 @@ class UAVSpecConfig(_Model):
     capabilities: frozenset[Capability]
     comm_range_m: PosFloat
     sensor_footprint_m: PosFloat
-    energy_params: dict[str, Any] = Field(default_factory=dict)
+    energy_params: EnergyParamsConfig | None = None
 
     @model_validator(mode="after")
     def _speeds(self) -> Self:
@@ -300,6 +361,18 @@ class UAVSpecConfig(_Model):
             raise ValueError(
                 f"cruise_speed ({self.cruise_speed}) must not exceed max_speed ({self.max_speed})"
             )
+        return self
+
+    @model_validator(mode="after")
+    def _wing_params(self) -> Self:
+        ep = self.energy_params
+        if ep is not None and self.is_fixed_wing and ep.fixed_wing is None:
+            raise ValueError(
+                "is_fixed_wing is true, so energy_params.fixed_wing must be given "
+                "(wing_area_m2, cd0, oswald_e, aspect_ratio, cl_max, prop_efficiency)"
+            )
+        if ep is not None and not self.is_fixed_wing and ep.fixed_wing is not None:
+            raise ValueError("energy_params.fixed_wing is set but is_fixed_wing is false")
         return self
 
     def to_spec(self, cls: str) -> UAVSpec:
@@ -318,6 +391,7 @@ class UAVSpecConfig(_Model):
             capabilities=self.capabilities,
             comm_range_m=self.comm_range_m,
             sensor_footprint_m=self.sensor_footprint_m,
+            energy_params=self.energy_params.to_params() if self.energy_params else None,
         )
 
 

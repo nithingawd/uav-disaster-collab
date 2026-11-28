@@ -86,8 +86,55 @@ class Task:
 
 
 @dataclass(frozen=True)
+class RotorParams:
+    """Rotor aerodynamics for the Zeng et al. (2019) rotary-wing power model (PRD 8.5).
+
+    The disc area is ``UAVSpec.rotor_disc_area_m2`` (all rotors combined).
+    """
+
+    profile_drag_coeff: float  # delta: blade profile drag coefficient
+    solidity: float  # s: blade area / disc area
+    tip_speed_mps: float  # U_tip
+    induced_correction: float  # k: induced power correction (P_i = (1 + k) * ideal)
+    fuselage_drag_ratio: float  # d0: parasite flat-plate area = d0 * s * A
+
+
+@dataclass(frozen=True)
+class FixedWingParams:
+    """Wing aerodynamics for the simplified fixed-wing cruise model (PRD 8.5)."""
+
+    wing_area_m2: float  # S
+    cd0: float  # zero-lift drag coefficient
+    oswald_e: float  # span efficiency
+    aspect_ratio: float  # AR
+    cl_max: float  # maximum lift coefficient (sets stall speed)
+    prop_efficiency: float  # electrical -> thrust power in wing-borne flight
+
+
+@dataclass(frozen=True)
+class EnergyParams:
+    """Energy-model and battery parameters of a UAV class (``energy_params`` in specs).
+
+    An extension to PRD 7.1 (ADR 0006). ``fixed_wing`` is required when the class is
+    fixed-wing; ``rotor`` then describes the VTOL lift rotors.
+    """
+
+    rotor: RotorParams
+    drive_efficiency: float  # electrical -> rotor shaft power (motor + ESC)
+    avionics_w: float  # flight controller, radios, GNSS
+    sensor_power_w: float  # thermal camera / relay radio / gimbal
+    peukert_k: float = 0.0  # eta_batt(P) = 1 - k * P / P_max
+    max_c_rate: float = 10.0  # P_max = max_c_rate * battery_wh
+    fixed_wing: FixedWingParams | None = None
+
+
+@dataclass(frozen=True)
 class UAVSpec:
-    """Static parameters of a UAV class."""
+    """Static parameters of a UAV class.
+
+    ``mass_empty_kg`` includes the battery. ``energy_params`` is an extension to PRD 7.1
+    (ADR 0006); the energy models require it.
+    """
 
     cls: str
     mass_empty_kg: float
@@ -102,6 +149,7 @@ class UAVSpec:
     capabilities: frozenset[Capability]
     comm_range_m: float
     sensor_footprint_m: float
+    energy_params: EnergyParams | None = None
 
 
 @dataclass

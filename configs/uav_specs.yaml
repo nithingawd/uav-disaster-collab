@@ -1,58 +1,118 @@
-# UAV class specifications (PRD Section 3.4).
-# Phase 1 provides the UAVSpec fields only. Speeds, battery, payload and capabilities come
-# from the PRD table; mass, rotor area, climb rate, comm range and sensor footprint are
-# placeholder estimates that Phase 2 calibrates (with energy-model parameters) and
-# documents in docs/algorithms.md.
+# UAV class specifications (PRD Section 3.4, calibrated in Phase 2).
+#
+# Speeds, battery, payload and capabilities come from the PRD 3.4 table. Mass, rotor
+# geometry and every energy_params value are engineering estimates, sized so that the
+# Phase 2 sanity ranges hold. docs/algorithms.md ("UAV class parameters") gives the
+# reasoning and sources for each number, plus the resulting endurance table.
+#
+# mass_empty_kg includes the battery. rotor_disc_area_m2 is the total over all rotors.
+# Energy model: P_bus = P_aero / drive_efficiency + avionics_w + sensor_power_w, drawn from
+# the battery with eta_batt(P) = 1 - peukert_k * P / (max_c_rate * battery_wh).
 classes:
   SCOUT:
-    mass_empty_kg: 2.0
+    mass_empty_kg: 4.0 # 1.6 kg pack (250 Wh at ~155 Wh/kg) + 2.4 kg airframe and gimbal
     max_payload_kg: 0.5
     battery_wh: 250
     cruise_speed: 15
     max_speed: 20
     climb_rate: 4
-    rotor_disc_area_m2: 0.50
+    rotor_disc_area_m2: 0.454 # 4 x 15 in rotors (R = 0.19 m)
     n_rotors: 4
     is_fixed_wing: false
     capabilities: [camera_rgb, camera_thermal]
     comm_range_m: 2000
     sensor_footprint_m: 60
+    energy_params:
+      rotor:
+        profile_drag_coeff: 0.012
+        solidity: 0.06
+        tip_speed_mps: 110
+        induced_correction: 0.12
+        fuselage_drag_ratio: 1.4
+      drive_efficiency: 0.72
+      avionics_w: 15
+      sensor_power_w: 20 # thermal camera (PRD 8.5)
+      peukert_k: 0.05
+      max_c_rate: 10
   HEAVY:
-    mass_empty_kg: 9.0
+    mass_empty_kg: 14.5 # 6.2 kg pack (1000 Wh) + 8.3 kg hexacopter airframe
     max_payload_kg: 8.0
     battery_wh: 1000
     cruise_speed: 12
     max_speed: 16
     climb_rate: 3
-    rotor_disc_area_m2: 2.70
+    rotor_disc_area_m2: 1.90 # 6 x 25 in rotors (R = 0.3175 m)
     n_rotors: 6
     is_fixed_wing: false
     capabilities: [payload, camera_rgb]
     comm_range_m: 2000
     sensor_footprint_m: 50
+    energy_params:
+      rotor:
+        profile_drag_coeff: 0.012
+        solidity: 0.06
+        tip_speed_mps: 120
+        induced_correction: 0.12
+        fuselage_drag_ratio: 1.2
+      drive_efficiency: 0.75
+      avionics_w: 15
+      sensor_power_w: 5 # RGB gimbal; the winch/release is idle except at drop
+      peukert_k: 0.05
+      max_c_rate: 5
   VTOL:
-    mass_empty_kg: 6.0
+    mass_empty_kg: 13.0 # 5.0 kg pack (800 Wh) + 8.0 kg airframe, wing and lift rotors
     max_payload_kg: 1.0
     battery_wh: 800
     cruise_speed: 22
     max_speed: 30
     climb_rate: 3
-    rotor_disc_area_m2: 0.50
+    rotor_disc_area_m2: 0.608 # 4 x 17 in lift rotors (R = 0.22 m): high disc loading
     n_rotors: 4
     is_fixed_wing: true
     capabilities: [camera_rgb, camera_thermal]
     comm_range_m: 3000
     sensor_footprint_m: 80
+    energy_params:
+      rotor: # lift rotors, used for hover, vertical phases and flight below wing speed
+        profile_drag_coeff: 0.012
+        solidity: 0.07
+        tip_speed_mps: 140
+        induced_correction: 0.15
+        fuselage_drag_ratio: 4.0 # the wing is broadside-on to the flow in rotor mode
+      drive_efficiency: 0.70
+      avionics_w: 15
+      sensor_power_w: 20 # thermal camera
+      peukert_k: 0.05
+      max_c_rate: 5
+      fixed_wing:
+        wing_area_m2: 1.10
+        cd0: 0.032 # includes lift-rotor booms and stopped props
+        oswald_e: 0.75
+        aspect_ratio: 9.0 # span ~3.1 m
+        cl_max: 1.3
+        prop_efficiency: 0.55 # electrical -> thrust power (motor, ESC, pusher prop)
   RELAY:
-    mass_empty_kg: 4.0
+    mass_empty_kg: 6.5 # 3.1 kg pack (500 Wh) + 3.4 kg airframe and relay radio
     max_payload_kg: 1.0
     battery_wh: 500
     cruise_speed: 12
     max_speed: 16
     climb_rate: 3
-    rotor_disc_area_m2: 1.13
+    rotor_disc_area_m2: 1.13 # 4 x 24 in rotors (R = 0.30 m): low disc loading for hover
     n_rotors: 4
     is_fixed_wing: false
     capabilities: [comm_relay, camera_rgb]
     comm_range_m: 5000
     sensor_footprint_m: 50
+    energy_params:
+      rotor:
+        profile_drag_coeff: 0.012
+        solidity: 0.06
+        tip_speed_mps: 110
+        induced_correction: 0.12
+        fuselage_drag_ratio: 1.3
+      drive_efficiency: 0.75
+      avionics_w: 15
+      sensor_power_w: 30 # relay radio (PRD 8.5)
+      peukert_k: 0.05
+      max_c_rate: 5

@@ -1,13 +1,14 @@
-"""Figures. Phase 1 has the debug world plot only.
+"""Engineering figures: the debug world map (Phase 1) and energy-model validation (Phase 2).
 
 All styling comes from ``uavsim.viz.style``. This module uses Matplotlib's default colour
 cycle and markers and sets no colours, sizes or fonts of its own.
 """
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from pathlib import Path
 
 import matplotlib as mpl
+import numpy as np
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure
 from matplotlib.typing import ColorType
@@ -15,7 +16,15 @@ from shapely.geometry import MultiPolygon, Polygon
 from shapely.geometry.base import BaseGeometry
 
 from uavsim.core.geometry import circle
-from uavsim.core.types import TaskType
+from uavsim.core.types import TaskType, UAVSpec
+from uavsim.energy.fixed_wing import FixedWingVTOLModel
+from uavsim.energy.models import (
+    EnergyModel,
+    FleetEnergyModel,
+    endurance_table,
+    hover_endurance_s,
+    min_power_speed,
+)
 from uavsim.viz import style
 from uavsim.world.world import World
 
@@ -103,3 +112,109 @@ def save_world_plot(world: World, out: Path) -> Path:
     fig = plot_world(world)
     fig.savefig(out, bbox_inches="tight")
     return out
+
+
+# --------------------------------------------------------------------------------------
+# Energy-model validation (Phase 2). Matplotlib defaults only, as for the world map.
+# --------------------------------------------------------------------------------------
+
+
+def _min_wing_speed(model: EnergyModel, spec: UAVSpec) -> float | None:
+    fw = model.fixed_wing if isinstance(model, FleetEnergyModel) else model
+    if spec.is_fixed_wing and isinstance(fw, FixedWingVTOLModel):
+        return fw.min_wing_speed(spec)
+    return None
+
+
+def plot_power_vs_speed(model: EnergyModel, specs: Sequence[UAVSpec]) -> Figure:
+    """Level-flight bus power against airspeed, one panel per class (the U-curve).
+
+    For a VTOL the rotor-borne curve covers the full range, and the wing-borne curve
+    starts at the minimum wing speed.
+    """
+    with mpl.rc_context(style.rc_params()):
+        fig = Figure(**style.figure_kwargs())
+        axes = fig.subplots(2, (len(specs) + 1) // 2, squeeze=False).ravel()
+        for ax, s in zip(axes, specs, strict=False):
+            v = np.linspace(0.0, s.max_speed, 301)
+            rotor = [model.power(s, float(x), hover=True) for x in v]
+            ax.plot(v, rotor, label="rotor-borne")
+            v_wing = _min_wing_speed(model, s)
+            if v_wing is not None:
+                vw = v[v >= v_wing]
+                ax.plot(vw, [model.power(s, float(x)) for x in vw], label="wing-borne")
+            v_min, p_min = min_power_speed(model, s)
+            ax.scatter([v_min], [p_min], label=f"min power {v_min:.1f} m/s")
+            ax.axvline(s.cruise_speed, linestyle="--", label=f"cruise {s.cruise_speed:g} m/s")
+            ax.set_title(s.cls)
+            ax.set_xlabel("airspeed (m/s)")
+            ax.set_ylabel("bus power (W)")
+            ax.set_ylim(bottom=0)
+            ax.legend()
+        for ax in axes[len(specs) :]:
+            ax.set_visible(False)
+        fig.suptitle("Power vs. airspeed (still air, no payload)")
+        fig.tight_layout()
+    return fig
+
+
+def plot_endurance_vs_payload(
+    model: EnergyModel, specs: Sequence[UAVSpec], usable_fraction: float = 0.9
+) -> Figure:
+    """Hover endurance (full pack, no reserve) against payload, up to each class's max."""
+    with mpl.rc_context(style.rc_params()):
+        fig = Figure(**style.figure_kwargs())
+        ax = fig.subplots()
+        for s in specs:
+            m = np.linspace(0.0, s.max_payload_kg, 41)
+            minutes = [hover_endurance_s(model, s, float(x), usable_fraction) / 60 for x in m]
+            ax.plot(m, minutes, label=s.cls)
+        ax.set_xlabel("payload (kg)")
+        ax.set_ylabel("hover endurance (min)")
+        ax.set_ylim(bottom=0)
+        ax.set_title("Hover endurance vs. payload (usable energy, no reserve)")
+        ax.legend()
+        fig.tight_layout()
+    return fig
+
+
+def plot_hover_vs_cruise(
+    model: EnergyModel, specs: Sequence[UAVSpec], usable_fraction: float = 0.9
+) -> Figure:
+    """Hover vs. cruise: bus power and endurance per class (grouped bars)."""
+    rows = endurance_table(model, specs, usable_fraction)
+    x = np.arange(len(rows))
+    w = 0.4
+    with mpl.rc_context(style.rc_params()):
+        fig = Figure(**style.figure_kwargs())
+        ax_p, ax_e = fig.subplots(2, 1)
+        ax_p.bar(x - w / 2, [r.hover_w for r in rows], w, label="hover")
+        ax_p.bar(x + w / 2, [r.cruise_w for r in rows], w, label="cruise")
+        ax_p.set_ylabel("bus power (W)")
+        ax_e.bar(x - w / 2, [r.hover_endurance_min for r in rows], w, label="hover")
+        ax_e.bar(x + w / 2, [r.cruise_endurance_min for r in rows], w, label="cruise")
+        ax_e.set_ylabel("endurance (min)")
+        for ax in (ax_p, ax_e):
+            ax.set_xticks(x, [r.cls for r in rows])
+            ax.legend()
+        fig.suptitle("Hover vs. cruise (still air, no payload, no reserve)")
+        fig.tight_layout()
+    return fig
+
+
+def save_energy_plots(
+    model: EnergyModel, specs: Sequence[UAVSpec], out_dir: Path, usable_fraction: float = 0.9
+) -> list[Path]:
+    """Write the three Phase 2 validation figures to ``out_dir``; return their paths."""
+    out_dir.mkdir(parents=True, exist_ok=True)
+    figs = {
+        "power_vs_speed.png": plot_power_vs_speed(model, specs),
+        "endurance_vs_payload.png": plot_endurance_vs_payload(model, specs, usable_fraction),
+        "hover_vs_cruise.png": plot_hover_vs_cruise(model, specs, usable_fraction),
+    }
+    paths = []
+    for name, fig in figs.items():
+        p = out_dir / name
+        fig.savefig(p, bbox_inches="tight")
+        paths.append(p)
+    return paths
