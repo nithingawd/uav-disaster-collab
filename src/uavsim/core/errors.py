@@ -1,0 +1,17 @@
+"""Exception hierarchy for uavsim."""
+
+
+class UavsimError(Exception):
+    """Base class for all uavsim errors."""
+
+
+class ConfigError(UavsimError):
+    """A configuration file is missing, malformed, or fails validation."""
+
+
+class ScenarioError(UavsimError):
+    """A scenario file is missing, malformed, or inconsistent with the config."""
+
+
+class EventError(UavsimError):
+    """An event cannot be applied to the world (unknown target, bad payload)."""

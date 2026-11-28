@@ -1,0 +1,58 @@
+# UAV class specifications (PRD Section 3.4).
+# Phase 1 provides the UAVSpec fields only. Speeds, battery, payload and capabilities come
+# from the PRD table; mass, rotor area, climb rate, comm range and sensor footprint are
+# placeholder estimates that Phase 2 calibrates (with energy-model parameters) and
+# documents in docs/algorithms.md.
+classes:
+  SCOUT:
+    mass_empty_kg: 2.0
+    max_payload_kg: 0.5
+    battery_wh: 250
+    cruise_speed: 15
+    max_speed: 20
+    climb_rate: 4
+    rotor_disc_area_m2: 0.50
+    n_rotors: 4
+    is_fixed_wing: false
+    capabilities: [camera_rgb, camera_thermal]
+    comm_range_m: 2000
+    sensor_footprint_m: 60
+  HEAVY:
+    mass_empty_kg: 9.0
+    max_payload_kg: 8.0
+    battery_wh: 1000
+    cruise_speed: 12
+    max_speed: 16
+    climb_rate: 3
+    rotor_disc_area_m2: 2.70
+    n_rotors: 6
+    is_fixed_wing: false
+    capabilities: [payload, camera_rgb]
+    comm_range_m: 2000
+    sensor_footprint_m: 50
+  VTOL:
+    mass_empty_kg: 6.0
+    max_payload_kg: 1.0
+    battery_wh: 800
+    cruise_speed: 22
+    max_speed: 30
+    climb_rate: 3
+    rotor_disc_area_m2: 0.50
+    n_rotors: 4
+    is_fixed_wing: true
+    capabilities: [camera_rgb, camera_thermal]
+    comm_range_m: 3000
+    sensor_footprint_m: 80
+  RELAY:
+    mass_empty_kg: 4.0
+    max_payload_kg: 1.0
+    battery_wh: 500
+    cruise_speed: 12
+    max_speed: 16
+    climb_rate: 3
+    rotor_disc_area_m2: 1.13
+    n_rotors: 4
+    is_fixed_wing: false
+    capabilities: [comm_relay, camera_rgb]
+    comm_range_m: 5000
+    sensor_footprint_m: 50

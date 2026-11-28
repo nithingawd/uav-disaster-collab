@@ -1,0 +1,424 @@
+"""Pydantic models for the run configuration (PRD Section 11).
+
+Every model forbids unknown keys, so a typo fails loudly instead of being ignored.
+Algorithm names (``routing.planner``, ``allocation.algorithm``, ``energy.model`` and
+``energy.policy``) are plain strings here; they are checked against the strategy
+registries when those are built (ADR 0004).
+"""
+
+from itertools import pairwise
+from pathlib import Path
+from typing import Annotated, Any, Literal, Self
+
+import yaml
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    ValidationError,
+    field_validator,
+    model_validator,
+)
+
+from uavsim.core.errors import ConfigError
+from uavsim.core.types import Capability, UAVSpec
+
+PosFloat = Annotated[float, Field(gt=0)]
+NonNegFloat = Annotated[float, Field(ge=0)]
+Fraction = Annotated[float, Field(gt=0, le=1)]
+
+
+class _Model(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
+class SimConfig(_Model):
+    """``sim:`` section."""
+
+    seed: Annotated[int, Field(ge=0)] = 42
+    dt_s: PosFloat = 1.0
+    duration_s: PosFloat = 5400.0
+    realtime_factor: NonNegFloat = 0.0
+
+    @model_validator(mode="after")
+    def _dt_fits(self) -> Self:
+        if self.dt_s > self.duration_s:
+            raise ValueError(f"dt_s ({self.dt_s}) must not exceed duration_s ({self.duration_s})")
+        return self
+
+
+class CityGenConfig(_Model):
+    """``world.city_generator:`` section."""
+
+    block_size_m: PosFloat = 200.0
+    street_width_m: PosFloat = 30.0
+    max_building_m: PosFloat = 120.0
+    park_fraction: Annotated[float, Field(ge=0, lt=1)] = 0.08
+
+    @model_validator(mode="after")
+    def _street_fits(self) -> Self:
+        if self.street_width_m >= self.block_size_m:
+            raise ValueError(
+                f"street_width_m ({self.street_width_m}) must be smaller than "
+                f"block_size_m ({self.block_size_m})"
+            )
+        return self
+
+
+class WindConfig(_Model):
+    """``world.wind:`` section."""
+
+    mean_mps: tuple[float, float] = (3.0, 1.0)
+    turbulence_sigma: NonNegFloat = 1.0
+    update_period_s: PosFloat = 60.0
+    correlation_time_s: PosFloat = 600.0
+    cell_size_m: PosFloat = 1000.0
+
+
+class CommConfig(_Model):
+    """``world.comm:`` section."""
+
+    model: Literal["log_distance", "unit_disk"] = "log_distance"
+    gcs_range_m: PosFloat = 5000.0
+    packet_loss_base: Annotated[float, Field(ge=0, lt=1)] = 0.02
+    path_loss_exponent: PosFloat = 2.7
+
+
+class WorldConfig(_Model):
+    """``world:`` section."""
+
+    size_m: tuple[PosFloat, PosFloat] = (10000.0, 10000.0)
+    altitude_bands_m: tuple[PosFloat, ...] = (30.0, 60.0, 90.0, 120.0, 150.0)
+    grid_res_m: PosFloat = 25.0
+    city_generator: CityGenConfig = CityGenConfig()
+    wind: WindConfig = WindConfig()
+    comm: CommConfig = CommConfig()
+
+    @field_validator("altitude_bands_m")
+    @classmethod
+    def _bands_increasing(cls, v: tuple[float, ...]) -> tuple[float, ...]:
+        if len(v) == 0:
+            raise ValueError("at least one altitude band is required")
+        if any(b <= a for a, b in pairwise(v)):
+            raise ValueError(f"altitude bands must be strictly increasing, got {list(v)}")
+        return v
+
+    @model_validator(mode="after")
+    def _grid_fits(self) -> Self:
+        if self.grid_res_m > min(self.size_m):
+            raise ValueError(
+                f"grid_res_m ({self.grid_res_m}) must not exceed the world size {self.size_m}"
+            )
+        return self
+
+
+class FleetEntry(_Model):
+    """One ``fleet:`` item: ``count`` UAVs of class ``cls`` starting at station ``base``."""
+
+    cls: str
+    count: Annotated[int, Field(ge=1)]
+    base: str
+
+
+class StationConfig(_Model):
+    """One ``stations:`` item."""
+
+    id: str
+    pos: tuple[float, float, float]
+    slots: Annotated[int, Field(ge=1)]
+    charge_power_w: PosFloat
+    swap_time_s: PosFloat | None = None
+    batteries: Annotated[int, Field(ge=0)] | None = None
+    mobile: bool = False
+
+    @model_validator(mode="after")
+    def _swap_needs_batteries(self) -> Self:
+        if self.batteries is not None and self.swap_time_s is None:
+            raise ValueError(
+                f"station {self.id}: 'batteries' is set but 'swap_time_s' is null; "
+                "set swap_time_s for a swap-capable station or remove batteries"
+            )
+        return self
+
+
+class EnergyConfig(_Model):
+    """``energy:`` section."""
+
+    model: str = "rotary_zeng2019"
+    usable_fraction: Fraction = 0.9
+    reserve_policy: Literal["static", "dynamic"] = "dynamic"
+    reserve_static_frac: Annotated[float, Field(ge=0, lt=1)] = 0.20
+    reserve_safety_factor: Annotated[float, Field(ge=1)] = 1.3
+    policy: str = "queue_aware"
+    partial_charging: bool = True
+
+
+class CostWeights(_Model):
+    """``routing.cost_weights:``."""
+
+    time: NonNegFloat = 1.0
+    energy: NonNegFloat = 0.5
+    risk: NonNegFloat = 2.0
+
+
+class RoutingConfig(_Model):
+    """``routing:`` section."""
+
+    planner: str = "theta_star_3d"
+    cost_weights: CostWeights = CostWeights()
+    hazard_buffer_m: NonNegFloat = 50.0
+    min_separation_m: PosFloat = 15.0
+    smoothing: bool = True
+
+
+class AlnsConfig(_Model):
+    """``allocation.alns:``."""
+
+    improve_budget_ms: PosFloat = 500.0
+    iterations_per_tick: Annotated[int, Field(ge=1)] = 50
+    swap_threshold: NonNegFloat = 0.02
+
+
+class CbbaConfig(_Model):
+    """``allocation.cbba:``."""
+
+    max_bundle: Annotated[int, Field(ge=1)] = 5
+    max_rounds: Annotated[int, Field(ge=1)] = 50
+
+
+class ObjectiveWeights(_Model):
+    """``allocation.objective_weights:`` (PRD 8.3)."""
+
+    alpha_energy: NonNegFloat = 0.001
+    beta_wait: NonNegFloat = 0.01
+    gamma_late: NonNegFloat = 0.005
+    switch_penalty: NonNegFloat = 0.5
+
+
+class AllocationConfig(_Model):
+    """``allocation:`` section."""
+
+    algorithm: str = "energy_aware_insertion"
+    regret_k: Annotated[int, Field(ge=1)] = 3
+    alns: AlnsConfig = AlnsConfig()
+    cbba: CbbaConfig = CbbaConfig()
+    objective_weights: ObjectiveWeights = ObjectiveWeights()
+    priority_weight_base: Annotated[float, Field(gt=1)] = 2.0
+
+
+class CoordinationConfig(_Model):
+    """``coordination:`` section."""
+
+    mode: Literal["centralized", "decentralized", "hybrid"] = "hybrid"
+    lost_link_timeout_s: PosFloat = 30.0
+    relay_planning: bool = True
+    disconnection_threshold_s: PosFloat = 120.0
+
+
+class ReplanningConfig(_Model):
+    """``replanning:`` section."""
+
+    batch_interval_s: PosFloat = 30.0
+    replan_budget_ms: PosFloat = 2000.0
+    soc_deviation_threshold: Fraction = 0.10
+    min_dwell_s: NonNegFloat = 20.0
+
+
+class LoggingConfig(_Model):
+    """``logging:`` section."""
+
+    out_dir: Path = Path("runs/")
+    tick_log_every_s: PosFloat = 1.0
+    save_plans: bool = True
+
+
+class Config(_Model):
+    """Root run configuration (``configs/default.yaml``)."""
+
+    sim: SimConfig = SimConfig()
+    world: WorldConfig = WorldConfig()
+    fleet: tuple[FleetEntry, ...]
+    uav_specs_file: Path
+    stations: tuple[StationConfig, ...]
+    energy: EnergyConfig = EnergyConfig()
+    routing: RoutingConfig = RoutingConfig()
+    allocation: AllocationConfig = AllocationConfig()
+    coordination: CoordinationConfig = CoordinationConfig()
+    replanning: ReplanningConfig = ReplanningConfig()
+    scenario: Path
+    logging: LoggingConfig = LoggingConfig()
+
+    @model_validator(mode="after")
+    def _cross_refs(self) -> Self:
+        ids = [s.id for s in self.stations]
+        dupes = sorted({i for i in ids if ids.count(i) > 1})
+        if dupes:
+            raise ValueError(f"duplicate station ids: {dupes}")
+        if not ids:
+            raise ValueError("at least one station is required")
+        for entry in self.fleet:
+            if entry.base not in ids:
+                raise ValueError(
+                    f"fleet entry {entry.cls}: base '{entry.base}' is not a station id "
+                    f"(known: {ids})"
+                )
+        sx, sy = self.world.size_m
+        for s in self.stations:
+            if not (0 <= s.pos[0] <= sx and 0 <= s.pos[1] <= sy):
+                raise ValueError(
+                    f"station {s.id}: pos {list(s.pos)} is outside the world [0,{sx}]x[0,{sy}]"
+                )
+        if not self.fleet:
+            raise ValueError("fleet must contain at least one entry")
+        return self
+
+
+class UAVSpecConfig(_Model):
+    """One UAV class in ``configs/uav_specs.yaml``.
+
+    Only the fields of ``UAVSpec`` are validated here. Phase 2 adds energy-model
+    parameters under ``energy_params``, which is accepted but not interpreted yet.
+    """
+
+    mass_empty_kg: PosFloat
+    max_payload_kg: NonNegFloat
+    battery_wh: PosFloat
+    cruise_speed: PosFloat
+    max_speed: PosFloat
+    climb_rate: PosFloat
+    rotor_disc_area_m2: PosFloat
+    n_rotors: Annotated[int, Field(ge=1)]
+    is_fixed_wing: bool
+    capabilities: frozenset[Capability]
+    comm_range_m: PosFloat
+    sensor_footprint_m: PosFloat
+    energy_params: dict[str, Any] = Field(default_factory=dict)
+
+    @model_validator(mode="after")
+    def _speeds(self) -> Self:
+        if self.cruise_speed > self.max_speed:
+            raise ValueError(
+                f"cruise_speed ({self.cruise_speed}) must not exceed max_speed ({self.max_speed})"
+            )
+        return self
+
+    def to_spec(self, cls: str) -> UAVSpec:
+        """Convert to the hot-path ``UAVSpec`` dataclass."""
+        return UAVSpec(
+            cls=cls,
+            mass_empty_kg=self.mass_empty_kg,
+            max_payload_kg=self.max_payload_kg,
+            battery_wh=self.battery_wh,
+            cruise_speed=self.cruise_speed,
+            max_speed=self.max_speed,
+            climb_rate=self.climb_rate,
+            rotor_disc_area_m2=self.rotor_disc_area_m2,
+            n_rotors=self.n_rotors,
+            is_fixed_wing=self.is_fixed_wing,
+            capabilities=self.capabilities,
+            comm_range_m=self.comm_range_m,
+            sensor_footprint_m=self.sensor_footprint_m,
+        )
+
+
+class UAVSpecsFile(_Model):
+    """``configs/uav_specs.yaml``: a mapping from class code to spec."""
+
+    classes: dict[str, UAVSpecConfig]
+
+    def specs(self) -> dict[str, UAVSpec]:
+        """All classes as ``UAVSpec`` objects keyed by class code."""
+        return {cls: c.to_spec(cls) for cls, c in self.classes.items()}
+
+
+def format_validation_error(err: ValidationError, source: str) -> str:
+    """Render a Pydantic error as one actionable line per problem.
+
+    Example: ``world.altitude_bands_m: altitude bands must be strictly increasing, got
+    [30.0, 30.0]``.
+    """
+    lines = [f"{source}: {err.error_count()} problem(s)"]
+    for e in err.errors():
+        loc = ".".join(str(p) for p in e["loc"]) or "<root>"
+        msg = e["msg"].removeprefix("Value error, ")
+        if e["type"] == "extra_forbidden":
+            msg = "unknown key (check spelling; it is not part of the schema)"
+        elif e["type"] == "missing":
+            msg = "required key is missing"
+        lines.append(f"  {loc}: {msg}")
+    return "\n".join(lines)
+
+
+def read_yaml(path: Path) -> object:
+    """Read a YAML file, raising ``ConfigError`` with the path on failure."""
+    if not path.is_file():
+        raise ConfigError(f"{path}: file not found")
+    try:
+        return yaml.safe_load(path.read_text(encoding="utf-8"))
+    except yaml.YAMLError as exc:
+        raise ConfigError(f"{path}: invalid YAML: {exc}") from exc
+
+
+def parse_config(data: object, source: str = "<config>") -> Config:
+    """Validate a parsed YAML mapping into a ``Config``."""
+    if not isinstance(data, dict):
+        raise ConfigError(f"{source}: top level must be a mapping, got {type(data).__name__}")
+    try:
+        return Config.model_validate(data)
+    except ValidationError as exc:
+        raise ConfigError(format_validation_error(exc, source)) from exc
+
+
+def load_config(path: str | Path, base_dir: str | Path | None = None) -> Config:
+    """Load and validate a run config.
+
+    Relative ``uav_specs_file`` and ``scenario`` paths are resolved against ``base_dir``
+    (default: the current working directory, i.e. the repo root).
+    """
+    p = Path(path)
+    cfg = parse_config(read_yaml(p), str(p))
+    base = Path(base_dir) if base_dir is not None else Path.cwd()
+    return cfg.model_copy(
+        update={
+            "uav_specs_file": _resolve(cfg.uav_specs_file, base),
+            "scenario": _resolve(cfg.scenario, base),
+        }
+    )
+
+
+def load_uav_specs(path: str | Path) -> dict[str, UAVSpec]:
+    """Load ``uav_specs.yaml`` into ``UAVSpec`` objects keyed by class code."""
+    p = Path(path)
+    data = read_yaml(p)
+    try:
+        return UAVSpecsFile.model_validate(data).specs()
+    except ValidationError as exc:
+        raise ConfigError(format_validation_error(exc, str(p))) from exc
+
+
+def check_fleet_classes(cfg: Config, specs: dict[str, UAVSpec]) -> None:
+    """Raise ``ConfigError`` if a fleet entry names a class missing from the specs file."""
+    missing = sorted({e.cls for e in cfg.fleet} - specs.keys())
+    if missing:
+        raise ConfigError(
+            f"fleet uses UAV classes {missing} that are not defined in {cfg.uav_specs_file} "
+            f"(defined: {sorted(specs)})"
+        )
+
+
+def _resolve(p: Path, base: Path) -> Path:
+    return p if p.is_absolute() else base / p
+
+
+def fleet_uav_ids(cfg: Config) -> list[tuple[str, str, str]]:
+    """Expand ``fleet`` into ``(uav_id, cls, base)`` triples.
+
+    IDs are ``<CLS>-<NN>`` numbered from 01 per class in fleet order, e.g. ``SCOUT-03``.
+    """
+    counters: dict[str, int] = {}
+    out: list[tuple[str, str, str]] = []
+    for entry in cfg.fleet:
+        for _ in range(entry.count):
+            counters[entry.cls] = counters.get(entry.cls, 0) + 1
+            out.append((f"{entry.cls}-{counters[entry.cls]:02d}", entry.cls, entry.base))
+    return out

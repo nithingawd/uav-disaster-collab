@@ -1,0 +1,72 @@
+# Default run configuration (PRD Section 11).
+sim:
+  seed: 42
+  dt_s: 1.0
+  duration_s: 5400          # 90 minutes
+  realtime_factor: 0        # 0 = as fast as possible; >0 for dashboard
+
+world:
+  size_m: [10000, 10000]
+  altitude_bands_m: [30, 60, 90, 120, 150]
+  grid_res_m: 25
+  city_generator: { block_size_m: 200, street_width_m: 30, max_building_m: 120 }
+  wind: { mean_mps: [3.0, 1.0], turbulence_sigma: 1.0, update_period_s: 60 }
+  comm: { model: "log_distance", gcs_range_m: 5000, packet_loss_base: 0.02 }
+
+fleet:
+  - { cls: SCOUT, count: 6, base: B1 }
+  - { cls: HEAVY, count: 3, base: B1 }
+  - { cls: VTOL,  count: 2, base: B2 }
+  - { cls: RELAY, count: 2, base: B2 }
+
+uav_specs_file: configs/uav_specs.yaml
+
+stations:
+  - { id: B1, pos: [1000, 1000, 0], slots: 4, charge_power_w: 600, swap_time_s: 120, batteries: 6 }
+  - { id: B2, pos: [9000, 1500, 0], slots: 3, charge_power_w: 600, swap_time_s: null }
+  - { id: S1, pos: [5000, 6000, 0], slots: 2, charge_power_w: 400, swap_time_s: 90, batteries: 4 }
+  - { id: M1, pos: [3000, 8000, 0], slots: 2, charge_power_w: 400, mobile: true }
+
+energy:
+  model: rotary_zeng2019
+  usable_fraction: 0.9
+  reserve_policy: dynamic          # static | dynamic
+  reserve_static_frac: 0.20
+  reserve_safety_factor: 1.3
+  policy: queue_aware              # reactive | predictive | queue_aware
+  partial_charging: true
+
+routing:
+  planner: theta_star_3d           # astar_3d | theta_star_3d | dstar_lite
+  cost_weights: { time: 1.0, energy: 0.5, risk: 2.0 }
+  hazard_buffer_m: 50
+  min_separation_m: 15
+  smoothing: true
+
+allocation:
+  algorithm: energy_aware_insertion   # greedy_nearest | hungarian_rolling | sequential_auction |
+                                       # energy_aware_insertion | alns | milp_exact | cbba | energy_aware_cbba
+  regret_k: 3
+  alns: { improve_budget_ms: 500, iterations_per_tick: 50, swap_threshold: 0.02 }
+  cbba: { max_bundle: 5, max_rounds: 50 }
+  objective_weights: { alpha_energy: 0.001, beta_wait: 0.01, gamma_late: 0.005, switch_penalty: 0.5 }
+  priority_weight_base: 2.0
+
+coordination:
+  mode: hybrid                     # centralized | decentralized | hybrid
+  lost_link_timeout_s: 30
+  relay_planning: true
+  disconnection_threshold_s: 120
+
+replanning:
+  batch_interval_s: 30
+  replan_budget_ms: 2000
+  soc_deviation_threshold: 0.10
+  min_dwell_s: 20
+
+scenario: scenarios/earthquake_city_default.yaml
+
+logging:
+  out_dir: runs/
+  tick_log_every_s: 1
+  save_plans: true
