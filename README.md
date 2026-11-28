@@ -7,7 +7,7 @@ The specification is [docs/PRD.md](docs/PRD.md). Progress per phase is in [docs/
 
 ## Setup
 
-Requires Python 3.11+ with [uv](https://docs.astral.sh/uv/) and Node 20+.
+Requires Python 3.11+ with [uv](https://docs.astral.sh/uv/) and Node 22.12+ (Vitest 5 and jsdom need it; the PRD asks for Node 20+).
 
 ```bash
 uv sync && npm --prefix frontend install

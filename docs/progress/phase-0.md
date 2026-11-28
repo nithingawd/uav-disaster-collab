@@ -37,6 +37,7 @@ Also clean: ruff check and format, mypy (19 files), ESLint, Prettier, `tsc -b`, 
 
 - **Markdown is excluded from ruff** (`extend-exclude = ["*.md"]`). ruff 0.17 formats Python code blocks inside Markdown, and it rewrote the illustrative code in `docs/PRD.md`. The PRD was restored byte-for-byte from `../PRD_UAV_Disaster_Management_v1.1.md`.
 - **`--fast` dropped in CI.** `impeccable detect` reports that `--fast` is deprecated and ignored, so CI calls it without the flag. `CLAUDE.md` still lists `--fast`, which is harmless.
+- **Node 22.12+, not 20+.** Vitest 5 and jsdom 31 require it; CI uses Node 22.
 - **Impeccable is installed at user level** (`~/.claude/skills/impeccable`), not under `.claude/skills/impeccable/` in the repo.
 - **No seed `DESIGN.md`.** The installed Impeccable's `init` writes `PRODUCT.md` only. `DESIGN.md` will be created at the first Phase 8B build; see ADR 0003.
 - `/impeccable init` was re-run on 2026-11-28 and confirmed `PRODUCT.md`. The only change was pointing the spec references at `docs/PRD.md`.
