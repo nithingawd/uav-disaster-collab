@@ -15,6 +15,7 @@ The full spec is in docs/PRD.md. It is the source of truth; read the relevant se
 - Write tests alongside code (unit + property tests listed in PRD Section 15).
 - At the end of each phase, write docs/progress/phase-N.md: what was built, test results, deviations from the PRD, open issues.
 - If the PRD is ambiguous, choose the simplest option consistent with it, record it as an ADR in docs/decisions/, and continue.
+- Run experiments and parallel tests with at most 8 worker processes (`processes:` in experiment configs, ProcessPoolExecutor sizes). Each worker holds a full simulation; 18 workers ran the 15 GB dev machine out of memory.
 
 ## Design (all design decisions belong to Impeccable — PRD Section 21)
 - Never make visual/UX decisions yourself. Layout, colour, type, icons, map styling, chart styling,

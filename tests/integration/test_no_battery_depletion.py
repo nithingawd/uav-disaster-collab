@@ -38,7 +38,7 @@ def _run(job: tuple[str, int]) -> dict[str, Any]:
 @pytest.fixture(scope="module")
 def results() -> dict[tuple[str, int], dict[str, Any]]:
     jobs = [(a, s) for a in ALGORITHMS for s in SEEDS]
-    with ProcessPoolExecutor(10, mp_context=multiprocessing.get_context("spawn")) as ex:
+    with ProcessPoolExecutor(8, mp_context=multiprocessing.get_context("spawn")) as ex:
         return dict(zip(jobs, ex.map(_run, jobs), strict=True))
 
 
