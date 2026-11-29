@@ -113,6 +113,9 @@ def run_cmd(
     algorithm: Annotated[
         str | None, typer.Option(help="Allocator (overrides allocation.algorithm).")
     ] = None,
+    energy_policy: Annotated[
+        str | None, typer.Option(help="Energy policy (overrides energy.policy).")
+    ] = None,
     seed: Annotated[int | None, typer.Option(help="Override sim.seed.")] = None,
     duration: Annotated[float | None, typer.Option(help="Override sim.duration_s.")] = None,
     scenario: Annotated[Path | None, typer.Option(help="Override the scenario file.")] = None,
@@ -128,7 +131,9 @@ def run_cmd(
     from uavsim.sim.runner import run, with_overrides
 
     try:
-        cfg = with_overrides(load_config(config), algorithm, seed, duration, scenario)
+        cfg = with_overrides(
+            load_config(config), algorithm, seed, duration, scenario, energy_policy
+        )
         result = run(cfg, out_dir=out_dir, validate_plans=validate_plans)
     except UavsimError as exc:
         console.print(str(exc), markup=False)
@@ -151,6 +156,24 @@ def run_cmd(
         markup=False,
     )
     console.print(f"wrote {result.run_dir}", markup=False)
+
+
+@app.command("experiment")
+def experiment_cmd(
+    config: Annotated[Path, typer.Option(help="Experiment YAML (configs/experiments/).")],
+    out_dir: Annotated[Path | None, typer.Option(help="Output directory.")] = None,
+) -> None:
+    """Run an experiment (seeded comparison or optimality gap) and write its report."""
+    from uavsim.experiments.runner import run_experiment
+
+    out = out_dir or Path("reports") / config.stem
+    try:
+        report = run_experiment(config, out)
+    except UavsimError as exc:
+        console.print(str(exc), markup=False)
+        raise typer.Exit(code=2) from exc
+    console.print(report.read_text(), markup=False)
+    console.print(f"wrote {report}", markup=False)
 
 
 def _fmt(v: object) -> str:

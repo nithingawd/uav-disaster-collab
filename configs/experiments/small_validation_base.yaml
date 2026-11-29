@@ -1,0 +1,44 @@
+# Run configuration for the small_validation instances (PRD 14 Phase 5, 16 E7); the base of
+# configs/experiments/small_validation_gap.yaml.
+# One-shot allocation at t = 0: the optimality gap of the heuristics against MILPExact,
+# and the 50-instance PlanValidator test. Paths are relative to the repo root.
+sim:
+  seed: 7
+  dt_s: 1.0
+  duration_s: 3600
+
+world:
+  size_m: [3000, 3000]
+  altitude_bands_m: [30, 60, 90, 120]
+  grid_res_m: 25
+  city_generator: { block_size_m: 200, street_width_m: 30, max_building_m: 60 }
+  wind: { mean_mps: [3.0, 1.0], turbulence_sigma: 0.5, update_period_s: 60 }
+  comm: { model: "log_distance", gcs_range_m: 5000, packet_loss_base: 0.02 }
+
+fleet:
+  - { cls: SCOUT, count: 2, base: B1 }
+  - { cls: HEAVY, count: 1, base: B1 }
+  - { cls: VTOL,  count: 1, base: S1 }
+  - { cls: RELAY, count: 1, base: S1 }
+
+uav_specs_file: configs/uav_specs.yaml
+
+stations:
+  - { id: B1, pos: [500, 500, 0], slots: 2, charge_power_w: 600, swap_time_s: 120, batteries: 6 }
+  - { id: S1, pos: [2500, 2500, 0], slots: 1, charge_power_w: 400, swap_time_s: null }
+
+energy:
+  reserve_policy: dynamic
+  policy: queue_aware
+  partial_charging: true
+
+allocation:
+  algorithm: energy_aware_insertion
+  max_route_tasks: 12             # no cap: the MILP has none
+  milp: { time_limit_s: 60, time_step_s: 60, charge_copies: 1, workers: 8 }
+
+scenario: scenarios/small_validation.yaml
+
+logging:
+  out_dir: runs/
+  save_plans: false

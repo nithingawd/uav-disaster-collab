@@ -552,7 +552,7 @@ def hazard_key(hazards: HazardManager, lookahead_s: float = 0.0) -> str:
             [f.id, f.cx, f.cy, f.radius_m] for f in sorted(hazards.fires.values(), key=_by_id)
         ],
         "nfzs": [
-            [n.id, n.footprint.wkt, n.z_min, n.z_max, _nfz_in_window(n, t, t_end)]
+            [n.id, n.footprint.wkt, n.z_min, n.z_max, nfz_in_window(n, t, t_end)]
             for n in sorted(hazards.nfzs.values(), key=_by_id)
         ],
     }
@@ -564,7 +564,7 @@ def _by_id(h: FireHazard | NoFlyZone) -> str:
     return h.id
 
 
-def _nfz_in_window(nfz: NoFlyZone, t: float, t_end: float) -> bool:
+def nfz_in_window(nfz: NoFlyZone, t: float, t_end: float) -> bool:
     """True if ``nfz`` is in force at some time in ``[t, t_end]``."""
     return nfz.active_from <= t_end and (nfz.active_until is None or t < nfz.active_until)
 
@@ -756,12 +756,12 @@ class VoxelGrid:
             ka2 = (
                 None
                 if na is None
-                else (na.footprint.wkt, na.z_min, na.z_max, _nfz_in_window(na, t0, t0 + la))
+                else (na.footprint.wkt, na.z_min, na.z_max, nfz_in_window(na, t0, t0 + la))
             )
             kb2 = (
                 None
                 if nb is None
-                else (nb.footprint.wkt, nb.z_min, nb.z_max, _nfz_in_window(nb, t1, t1 + la))
+                else (nb.footprint.wkt, nb.z_min, nb.z_max, nfz_in_window(nb, t1, t1 + la))
             )
             if ka2 != kb2:
                 for n in (na, nb):
@@ -853,7 +853,7 @@ class VoxelGrid:
         z_hi = self.z_levels + self.res_z / 2
         t, t_end = hazards.t, hazards.t + self.lookahead_s
         for nfz in hazards.nfzs.values():
-            if not _nfz_in_window(nfz, t, t_end):
+            if not nfz_in_window(nfz, t, t_end):
                 continue
             levels = (z_hi >= nfz.z_min - grow) & (z_lo <= nfz.z_max + grow)
             if not levels.any():

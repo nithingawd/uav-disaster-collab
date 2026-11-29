@@ -163,6 +163,10 @@ class EnergyConfig(_Model):
     reserve_margin_frac: Annotated[float, Field(ge=0, lt=1)] = 0.05
     policy: str = "queue_aware"
     partial_charging: bool = True
+    # Extensions (ADR 0010): the ReactiveThreshold trigger, and the most charging stops the
+    # predictive / queue-aware search inserts into one route.
+    reactive_threshold_frac: Annotated[float, Field(gt=0, lt=1)] = 0.20
+    max_charge_stops: Annotated[int, Field(ge=1, le=3)] = 2
 
 
 class CostWeights(_Model):
@@ -228,6 +232,30 @@ class AlnsConfig(_Model):
     improve_budget_ms: PosFloat = 500.0
     iterations_per_tick: Annotated[int, Field(ge=1)] = 50
     swap_threshold: NonNegFloat = 0.02
+    # Extensions (ADR 0010): destroy size, simulated annealing and operator adaptation.
+    destroy_frac: tuple[Fraction, Fraction] = (0.1, 0.3)
+    start_temp_frac: NonNegFloat = 0.01
+    cooling: Annotated[float, Field(gt=0, le=1)] = 0.95
+    scores: tuple[NonNegFloat, NonNegFloat, NonNegFloat] = (33.0, 9.0, 13.0)
+    reaction: Fraction = 0.1
+
+    @model_validator(mode="after")
+    def _destroy_range(self) -> Self:
+        lo, hi = self.destroy_frac
+        if lo > hi:
+            raise ValueError(f"alns.destroy_frac: {lo} > {hi}")
+        return self
+
+
+class MilpConfig(_Model):
+    """``allocation.milp:`` (extension, ADR 0010): CP-SAT validation model."""
+
+    time_limit_s: PosFloat = 60.0
+    time_step_s: PosFloat = 10.0
+    charge_copies: Annotated[int, Field(ge=0, le=3)] = 2
+    workers: Annotated[int, Field(ge=1)] = 8
+    max_uavs: Annotated[int, Field(ge=1)] = 5
+    max_tasks: Annotated[int, Field(ge=1)] = 12
 
 
 class CbbaConfig(_Model):
@@ -244,6 +272,12 @@ class ObjectiveWeights(_Model):
     beta_wait: NonNegFloat = 0.01
     gamma_late: NonNegFloat = 0.005
     switch_penalty: NonNegFloat = 0.5
+    # Extension (ADR 0010): half-life of a priority-5 task's reward. Lower priorities decay
+    # proportionally slower: lambda_p = ln 2 / half_life * w_p / w_max.
+    discount_half_life_s: PosFloat = 1800.0
+    # Extension (ADR 0010): an unassigned task is charged the lateness it would have if it
+    # ended ``horizon_s`` after the planning time, so serving it late beats not serving it.
+    horizon_s: PosFloat = 3600.0
 
 
 class AllocationConfig(_Model):
@@ -257,6 +291,9 @@ class AllocationConfig(_Model):
     priority_weight_base: Annotated[float, Field(gt=1)] = 2.0
     # Extension (ADR 0009): exact (path-planned) candidate builds per UAV per round.
     max_exact_tries: Annotated[int, Field(ge=1)] = 3
+    # Extensions (ADR 0010): most tasks one route may hold, and the MILP model.
+    max_route_tasks: Annotated[int, Field(ge=1)] = 3
+    milp: MilpConfig = MilpConfig()
 
 
 class CoordinationConfig(_Model):

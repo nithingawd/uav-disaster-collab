@@ -1,0 +1,77 @@
+{
+ "name": "phase5_acceptance",
+ "kind": "simulate",
+ "seeds": [
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+  9,
+  10,
+  11,
+  12,
+  13,
+  14,
+  15,
+  16,
+  17,
+  18,
+  19,
+  20,
+  21,
+  22,
+  23,
+  24,
+  25,
+  26,
+  27,
+  28,
+  29,
+  30
+ ],
+ "variants": {
+  "greedy_reactive": {
+   "allocation": {
+    "algorithm": "greedy_nearest"
+   },
+   "energy": {
+    "policy": "reactive"
+   }
+  },
+  "eai_queue_aware": {
+   "allocation": {
+    "algorithm": "energy_aware_insertion",
+    "max_route_tasks": 1,
+    "priority_weight_base": 1.25,
+    "objective_weights": {
+     "alpha_energy": 0.003,
+     "gamma_late": 0.0,
+     "discount_half_life_s": 600
+    }
+   },
+   "energy": {
+    "policy": "queue_aware"
+   }
+  },
+  "alns_queue_aware": {
+   "allocation": {
+    "algorithm": "alns",
+    "max_route_tasks": 1,
+    "priority_weight_base": 1.25,
+    "objective_weights": {
+     "alpha_energy": 0.003,
+     "gamma_late": 0.0,
+     "discount_half_life_s": 600
+    }
+   },
+   "energy": {
+    "policy": "queue_aware"
+   }
+  }
+ },
+ "wall_s": 1295.8152638579995
+}

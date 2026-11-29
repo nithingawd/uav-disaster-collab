@@ -20,11 +20,13 @@ returns them, so their routes can be replanned.
 """
 
 import math
+from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from typing import Literal
 
 from uavsim.core.errors import StationError
-from uavsim.core.types import ChargingStation, Vec3
+from uavsim.core.types import ChargingStation, PlanStep, Vec3
+from uavsim.energy.battery import BatteryModel
 
 ReservationKind = Literal["CHARGE", "SWAP"]
 _EPS_S = 1e-9
@@ -59,6 +61,8 @@ class StationScheduler:
         self._stations: dict[str, ChargingStation] = {s.id: replace(s) for s in stations}
         self._bookings: dict[str, list[Reservation]] = {sid: [] for sid in self._stations}
         self._next_id = 0
+        self._version = 0
+        self._online: tuple[tuple[str, Vec3], ...] | None = None
 
     # ----------------------------------------------------------------------------------
     # Queries
@@ -75,6 +79,17 @@ class StationScheduler:
     def online_stations(self) -> tuple[ChargingStation, ...]:
         """Copies of the stations that are online."""
         return tuple(replace(s) for s in self._stations.values() if s.online)
+
+    @property
+    def version(self) -> int:
+        """Bumped whenever a station goes on/offline or moves (for caches)."""
+        return self._version
+
+    def online_positions(self) -> tuple[tuple[str, Vec3], ...]:
+        """``(id, pos)`` of the online stations, in config order (cached)."""
+        if self._online is None:
+            self._online = tuple((s.id, s.pos) for s in self._stations.values() if s.online)
+        return self._online
 
     def reservations(self, station_id: str | None = None) -> tuple[Reservation, ...]:
         """Bookings at one station (or all), ordered by start time."""
@@ -141,9 +156,105 @@ class StationScheduler:
         start = self.earliest_start(station_id, eta, duration_s, kind, recharge_s)
         return math.inf if start is None else start - eta
 
+    def copy(self, bookings: bool = True) -> "StationScheduler":
+        """An independent scheduler with the same stations (and bookings, unless
+        ``bookings`` is false). Planning works on copies so tentative bookings never leak."""
+        out = StationScheduler(list(self._stations.values()))
+        if bookings:
+            out._bookings = {sid: list(b) for sid, b in self._bookings.items()}
+        out._next_id = self._next_id
+        return out
+
     # ----------------------------------------------------------------------------------
     # Mutations
     # ----------------------------------------------------------------------------------
+
+    def cancel_uav(self, uav_id: str, t: float) -> tuple[Reservation, ...]:
+        """Drop every booking of ``uav_id`` that has not ended by ``t``."""
+        dropped: list[Reservation] = []
+        for sid, books in self._bookings.items():
+            keep = [r for r in books if r.uav_id != uav_id or r.end <= t]
+            dropped.extend(r for r in books if r.uav_id == uav_id and r.end > t)
+            self._bookings[sid] = keep
+        return tuple(dropped)
+
+    def restore(self, reservations: Sequence[Reservation]) -> None:
+        """Put back bookings returned by ``cancel_uav`` (ids are kept)."""
+        for r in reservations:
+            self._bookings_of(r.station_id).append(r)
+
+    def prune(self, t: float) -> None:
+        """Forget bookings (and swapped-out packs) that are over by ``t``."""
+        for sid, books in self._bookings.items():
+            self._bookings[sid] = [r for r in books if max(r.end, r.pack_ready or 0.0) > t]
+
+    def book_plan(
+        self,
+        uav_id: str,
+        steps: Sequence[PlanStep],
+        battery: BatteryModel,
+        t: float,
+    ) -> tuple[Reservation, ...]:
+        """Replace ``uav_id``'s bookings with the charge and swap steps of a new plan.
+
+        A step's charge starts ``duration`` before its planned end (anything earlier is
+        queueing). The SoC before a step is ``soc_after_wh + energy_wh``. A step that cannot
+        be booked (offline station, no pack) is skipped: the plan was checked against this
+        table, so that only happens for plans made without queue awareness.
+        """
+        self.prune(t)
+        self.cancel_uav(uav_id, t)
+        out = [self.book_step(uav_id, s, battery, t) for s in steps]
+        return tuple(r for r in out if r is not None)
+
+    def stop_interval(
+        self, step: PlanStep, battery: BatteryModel
+    ) -> tuple[ReservationKind, float, float, float] | None:
+        """``(kind, start, duration, recharge)`` a plan's charge or swap step occupies, or
+        ``None`` (not a stop, unknown station, nothing to do)."""
+        if step.kind not in ("CHARGE", "SWAP") or step.target_id is None:
+            return None
+        st = self._stations.get(step.target_id)
+        if st is None:
+            return None
+        soc_in = step.soc_after_wh + step.energy_wh
+        if step.kind == "SWAP":
+            if st.swap_time_s is None:
+                return None
+            dur = st.swap_time_s
+            recharge = battery.charge_time_s(soc_in, battery.capacity_wh, st.charge_power_w)
+            kind: ReservationKind = "SWAP"
+        else:
+            dur = battery.charge_time_s(soc_in, step.soc_after_wh, st.charge_power_w)
+            recharge = 0.0
+            kind = "CHARGE"
+        if dur <= 0:
+            return None
+        return kind, max(step.eta_end - dur, step.eta_start), dur, recharge
+
+    def book_step(
+        self, uav_id: str, step: PlanStep, battery: BatteryModel, t: float
+    ) -> Reservation | None:
+        """Book one charge or swap step at its planned start (or the earliest after it).
+
+        A stop already under way at ``t`` (re-booked after a station change) is booked for
+        what is left of it, ``[t, eta_end)``; a swap's pack is still ready at the planned
+        time.
+        """
+        iv = self.stop_interval(step, battery)
+        if iv is None or step.eta_end <= t:
+            return None
+        kind, start, dur, recharge = iv
+        assert step.target_id is not None
+        if not self._stations[step.target_id].online:
+            return None
+        if start < t:
+            dur = step.eta_end - t
+            start = t
+        try:
+            return self.reserve(uav_id, step.target_id, start, dur, kind, recharge)
+        except StationError:
+            return None
 
     def reserve(
         self,
@@ -203,6 +314,8 @@ class StationScheduler:
         ends after ``t``."""
         st = self._get(station_id)
         st.online = online
+        self._version += 1
+        self._online = None
         if online:
             return ()
         books = self._bookings[station_id]
@@ -220,6 +333,8 @@ class StationScheduler:
         if not st.mobile:
             raise StationError(f"station {station_id} is not mobile and cannot move")
         st.pos = pos
+        self._version += 1
+        self._online = None
         return self.reservations(station_id)
 
     # ----------------------------------------------------------------------------------

@@ -96,6 +96,8 @@ class AgentContext:
         navigator: Path planning for reflex returns.
         emit: Event sink.
         usable_fraction: ``energy.usable_fraction``.
+        no_takeoff: True for a ground point a UAV must not lift off from (a hazard covers
+            it; ADR 0010). The UAV holds on the pad until its plan is changed.
     """
 
     cfg: Config
@@ -106,6 +108,7 @@ class AgentContext:
     navigator: Navigator
     emit: EventSink
     usable_fraction: float = 0.9
+    no_takeoff: Callable[[Vec3], bool] | None = None
 
 
 @dataclass(frozen=True)
@@ -678,6 +681,8 @@ class UAVAgent:
             return True
         if self.route[0].z <= self.path_pos.z + 1e-6:
             return True
+        if self.ctx.no_takeoff is not None and self.ctx.no_takeoff(self.path_pos):
+            return False
         sid = self.ctx.stations.near(self.path_pos, _STATION_MATCH_M)
         if sid is None or self.ctx.stations.request_departure(
             sid, t, self.acfg.departure_interval_s

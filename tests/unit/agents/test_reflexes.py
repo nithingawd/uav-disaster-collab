@@ -9,6 +9,8 @@ from uavsim.agents.reflexes import (
     avoid_collisions,
     closest_approach,
     emergency_return,
+    escape_hazard,
+    land_back,
     lost_link,
     needs_emergency_return,
     reserve_floor_wh,
@@ -171,3 +173,46 @@ def test_link_restored_resets_timer(engine):
     lost_link(a, True, engine.rctx, 125.0)
     assert a.disconnected_since is None
     assert math.isinf(a.avoid_until) or a.avoid_until <= 0
+
+
+# --- Phase 5 reflex additions (ADR 0010) ----------------------------------------------------
+
+
+def test_lower_id_below_the_other_descends_away(engine):
+    """A UAV climbing out of a pad under a landing one must not climb into it."""
+    lo, hi = engine.agents["SCOUT-01"], engine.agents["SCOUT-02"]
+    _set(lo, Vec3(3000, 3012.5, 40), Vec3(0, 0, 3))  # climbing
+    _set(hi, Vec3(3000, 3012.5, 46), Vec3(0, 0, -1))  # descending above it
+    avoid_collisions(engine._order, engine.rctx, 10.0)
+    assert lo.z_off_target == -engine.cfg.agents.avoid_step_m
+    _set(lo, Vec3(3000, 3012.5, 52), Vec3(0, 0, -3))  # now above
+    lo.set_avoidance(0.0, -math.inf)
+    avoid_collisions(engine._order, engine.rctx, 11.0)
+    assert lo.z_off_target == engine.cfg.agents.avoid_step_m
+
+
+def test_land_back_after_an_abort_just_after_take_off(engine):
+    a = engine.agents["SCOUT-01"]
+    pad = a.uav.pos
+    _set(a, Vec3(pad.x, pad.y, 6.0), Vec3(0, 0, 3))
+    assert land_back(a, engine.rctx, 0.0)
+    assert a.plan is not None and a.plan.steps[-1].waypoints[-1].z == 0.0
+    fly(a, 0.0, 30)
+    assert a.uav.pos.z == pytest.approx(0.0, abs=1e-6)
+    _set(a, Vec3(pad.x, pad.y, 40.0), Vec3(0, 0, 0))
+    a.abort_plan(30.0, "test")
+    assert not land_back(a, engine.rctx, 30.0)  # too high: escape or replanning instead
+
+
+def test_escape_flies_out_of_a_hazard(engine):
+    a = engine.agents["SCOUT-01"]
+    fire = next(iter(engine.world.hazards.fires.values()))
+    inside = Vec3(fire.cx + 10.0, fire.cy, 90.0)
+    _set(a, inside, Vec3(0, 0, 0))
+    a.abort_plan(0.0, "test")
+    assert engine.world.hazards.is_blocked(inside)
+    assert escape_hazard(a, engine.rctx, 0.0)
+    goal = a.plan.steps[0].waypoints[-1]
+    assert not engine.world.hazards.is_blocked(goal, engine.cfg.routing.hazard_buffer_m)
+    assert goal.z == pytest.approx(90.0)
+    assert not escape_hazard(a, engine.rctx, 0.0)  # has a plan now

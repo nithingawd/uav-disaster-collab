@@ -11,9 +11,13 @@ It adds what a simulation run needs on top of ``PathPlanner.plan``:
   voxel is raised to the first free level.
 - **Escape.** If a UAV's own voxel has become blocked (a growing fire, an NFZ switching
   on), the path starts with a straight hop to the nearest free voxel centre.
+- **Path cache (ADR 0010).** A path depends only on the grid snapshot, the endpoints, the
+  class and the payload (the planning grid's wind does not vary in time), so ``plan``
+  results are kept per grid key in a bounded LRU cache.
 """
 
 import math
+from collections import OrderedDict
 from collections.abc import Callable, Mapping
 
 import numpy as np
@@ -29,6 +33,7 @@ GROUND_EPS_M = 0.5
 
 _SAME_POINT_M = 1.0
 _ESCAPE_RADIUS_M = 400.0
+_PATH_CACHE = 4096
 
 
 def on_ground(p: Vec3) -> bool:
@@ -58,6 +63,8 @@ class Navigator:
         self.pad_spacing_m = pad_spacing_m
         self.max_pads = max_pads
         self._pads: dict[tuple[str, Vec3], tuple[Vec3, ...]] = {}
+        self._paths: OrderedDict[tuple[object, ...], Path | None] = OrderedDict()
+        self._paths_key: tuple[str, int] | None = None
 
     @property
     def grid(self) -> VoxelGrid:
@@ -172,6 +179,21 @@ class Navigator:
         Points closer than 1 m give a two-point path. If ``a`` cannot enter the grid, the
         path starts with a straight hop to the nearest free voxel centre.
         """
+        gk = self.grid.key
+        if gk != self._paths_key:
+            self._paths.clear()
+            self._paths_key = gk
+        key = (a, b, spec.cls, round(payload_kg, 3))
+        if key in self._paths:
+            self._paths.move_to_end(key)
+            return self._paths[key]
+        path = self._plan(a, b, spec, t, payload_kg)
+        self._paths[key] = path
+        if len(self._paths) > _PATH_CACHE:
+            self._paths.popitem(last=False)
+        return path
+
+    def _plan(self, a: Vec3, b: Vec3, spec: UAVSpec, t: float, payload_kg: float) -> Path | None:
         c = PlanConstraints(payload_kg=payload_kg)
         if dist3(a, b) < _SAME_POINT_M:
             return self.planner.evaluate([a, b], spec, payload_kg, t)

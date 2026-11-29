@@ -1,0 +1,29 @@
+# Phase 5 acceptance (PRD 14 Phase 5): 30-seed comparison of EnergyAwareInsertion with
+# queue-aware scheduling against greedy + reactive, paired Wilcoxon with Holm correction.
+# The EAI weights are the eai_w1 variant of phase5_tuning.yaml (seeds 101-105; ADR 0010).
+# Run: uv run uavsim experiment --config configs/experiments/phase5_acceptance.yaml
+name: phase5_acceptance
+kind: simulate
+base_config: configs/default.yaml
+seeds: { start: 1, count: 30 }
+processes: 10
+baseline: greedy_reactive
+metrics: { pwc: higher, energy_per_task_wh: lower }
+variants:
+  greedy_reactive:
+    allocation: { algorithm: greedy_nearest }
+    energy: { policy: reactive }
+  eai_queue_aware:
+    allocation:
+      algorithm: energy_aware_insertion
+      max_route_tasks: 1
+      priority_weight_base: 1.25
+      objective_weights: { alpha_energy: 0.003, gamma_late: 0.0, discount_half_life_s: 600 }
+    energy: { policy: queue_aware }
+  alns_queue_aware:
+    allocation:
+      algorithm: alns
+      max_route_tasks: 1
+      priority_weight_base: 1.25
+      objective_weights: { alpha_energy: 0.003, gamma_late: 0.0, discount_half_life_s: 600 }
+    energy: { policy: queue_aware }

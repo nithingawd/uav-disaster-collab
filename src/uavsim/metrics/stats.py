@@ -1,0 +1,85 @@
+"""Statistics for experiment reports (PRD 16).
+
+- ``bootstrap_ci``: mean and percentile bootstrap 95% CI (seeded RNG, 10,000 resamples).
+- ``wilcoxon_paired``: two-sided Wilcoxon signed-rank test on paired samples (paired by
+  seed), via ``scipy.stats.wilcoxon``.
+- ``holm``: Holm-Bonferroni step-down adjustment of a family of p-values.
+"""
+
+import math
+from collections.abc import Sequence
+from dataclasses import dataclass
+
+import numpy as np
+from scipy import stats
+
+from uavsim.core.rng import RNGFactory
+
+
+@dataclass(frozen=True)
+class MeanCI:
+    """Mean with a bootstrap confidence interval."""
+
+    mean: float
+    lo: float
+    hi: float
+    n: int
+
+
+def bootstrap_ci(
+    xs: Sequence[float], level: float = 0.95, resamples: int = 10_000, seed: int = 0
+) -> MeanCI:
+    """Mean and percentile bootstrap CI of ``xs`` (NaNs dropped)."""
+    a = np.asarray([x for x in xs if x is not None and math.isfinite(x)], dtype=float)
+    if a.size == 0:
+        return MeanCI(math.nan, math.nan, math.nan, 0)
+    rng = RNGFactory(seed).stream("bootstrap")
+    idx = rng.integers(0, a.size, size=(resamples, a.size))
+    means = a[idx].mean(axis=1)
+    q = (1.0 - level) / 2.0
+    return MeanCI(
+        float(a.mean()), float(np.quantile(means, q)), float(np.quantile(means, 1 - q)), int(a.size)
+    )
+
+
+@dataclass(frozen=True)
+class PairedTest:
+    """Result of a paired comparison ``a - b``."""
+
+    statistic: float
+    p_value: float
+    n: int
+    mean_diff: float
+    wins: int
+    losses: int
+
+
+def wilcoxon_paired(a: Sequence[float], b: Sequence[float]) -> PairedTest:
+    """Two-sided Wilcoxon signed-rank test of ``a`` against ``b`` (same length, paired)."""
+    if len(a) != len(b):
+        raise ValueError(f"paired samples differ in length: {len(a)} vs {len(b)}")
+    pairs = [
+        (x, y)
+        for x, y in zip(a, b, strict=True)
+        if x is not None and y is not None and math.isfinite(x) and math.isfinite(y)
+    ]
+    d = np.asarray([x - y for x, y in pairs], dtype=float)
+    wins, losses = int((d > 0).sum()), int((d < 0).sum())
+    if d.size == 0 or not np.any(d != 0):
+        return PairedTest(math.nan, 1.0, int(d.size), 0.0, wins, losses)
+    res = stats.wilcoxon(d, alternative="two-sided", zero_method="wilcox")
+    return PairedTest(
+        float(res.statistic), float(res.pvalue), int(d.size), float(d.mean()), wins, losses
+    )
+
+
+def holm(p_values: Sequence[float]) -> list[float]:
+    """Holm-adjusted p-values, in the input order."""
+    m = len(p_values)
+    order = sorted(range(m), key=lambda i: p_values[i])
+    adj = [0.0] * m
+    running = 0.0
+    for rank, i in enumerate(order):
+        running = max(running, min(1.0, (m - rank) * p_values[i]))
+        adj[i] = running
+    return adj

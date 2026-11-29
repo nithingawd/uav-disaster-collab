@@ -1,0 +1,22 @@
+# Optimality gap on small_validation (PRD 14 Phase 5 acceptance, PRD 16 E7): one allocation
+# round at t = 0 on 20 instances; MILPExact (CP-SAT) is the reference.
+# Run: uv run uavsim experiment --config configs/experiments/small_validation_gap.yaml
+name: small_validation_gap
+kind: gap
+base_config: configs/experiments/small_validation_base.yaml
+instances: 20
+processes: 4
+exact: milp_exact
+variants:
+  milp_exact:
+    allocation: { algorithm: milp_exact, milp: { workers: 5 } }
+  energy_aware_insertion:
+    allocation: { algorithm: energy_aware_insertion }
+  alns:
+    allocation: { algorithm: alns }
+  sequential_auction:
+    allocation: { algorithm: sequential_auction }
+  hungarian_rolling:
+    allocation: { algorithm: hungarian_rolling }
+  greedy_nearest:
+    allocation: { algorithm: greedy_nearest }

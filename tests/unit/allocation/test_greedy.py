@@ -6,7 +6,8 @@ from pathlib import Path
 import pytest
 
 from uavsim.allocation import AllocationContext, available_allocators, make_allocator, validate_plan
-from uavsim.allocation.base import PlanBuilder, capable
+from uavsim.allocation.base import PlanBuilder, capable, open_tasks
+from uavsim.allocation.objective import ObjectiveParams
 from uavsim.core.config import load_config
 from uavsim.core.errors import ConfigError
 from uavsim.core.types import TaskStatus
@@ -45,7 +46,10 @@ def test_first_round_assigns_every_uav_a_feasible_task(engine):
     for uid, tid in assigned.items():
         assert capable(snap.uavs[uid].spec, snap.tasks[tid])
     assert validate_plan(plan, snap, engine.energy) == []
-    assert plan.algorithm == "greedy_nearest" and plan.objective_value > 0
+    assert plan.algorithm == "greedy_nearest" and plan.meta["objective"] == "prd_8_3"
+    # PRD 8.3 with open tasks charged their horizon lateness: better than doing nothing.
+    params = ObjectiveParams.from_config(engine.cfg.allocation, snap.t)
+    assert plan.objective_value > -params.unassigned_penalty(open_tasks(snap))
 
 
 def test_each_uav_takes_its_nearest_feasible_task(engine):

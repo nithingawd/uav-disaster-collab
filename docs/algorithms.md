@@ -609,3 +609,105 @@ of each pair over `s ∈ [0, 1]` is `|dp + s * dv|`.
 
 A hazard incursion is a tick end at which an airborne UAV is inside an unbuffered fire or
 an active NFZ.
+
+## 6. Centralized allocation and energy integration (Phase 5, `src/uavsim/allocation/`, `energy/manager.py`)
+
+Design decisions: ADR 0010. Only available UAVs are planned; busy UAVs keep their routes.
+
+### 6.1 Objective (`allocation/objective.py`, PRD 8.3)
+
+```
+w_j     = base^(p_j − 1)                         base = priority_weight_base
+λ_j     = ln 2 / half_life · w_j / w_max         critical tasks decay fastest
+R_j(t)  = w_j · exp(−λ_j · max(0, t − release_j))
+late_j(t) = w_j · max(0, t − soft_deadline_j)
+J = Σ_assigned [R_j(start) − γ (late_j(end) − late_j(H))]
+    − α Σ energy − β Σ queue wait − switch_penalty · reassignments
+    − γ Σ_unassigned late_j(H)                    H = t_plan + horizon_s
+```
+
+Charging an unassigned task its lateness at the horizon makes serving any feasible task,
+even a late one, raise J.
+
+### 6.2 Route evaluator (PRD 10.3)
+
+A route is a list of items (a task's visits, or a charge/swap stop). `RouteEvaluator`
+walks the sequence through `EnergyManager.is_feasible` and keeps one boundary per item:
+`(t, SoC, payload, position, J so far)`. `insert(state, item, k)` resumes from boundary
+k, so an insertion costs only the suffix walk. Infeasible routes have value −∞.
+
+Leg costs during search come from `HazardAwareLegs`: the fast oracle's time and energy,
+multiplied by a detour ratio when the straight line crosses a hazard column. The ratio
+comes from a coarse 2D octile A* on the hazard mask. Legs are memoised per grid. The
+chosen routes are rebuilt with exact Navigator paths (`RouteKit.materialize`).
+
+### 6.3 Charging-stop insertion (PRD 10.4)
+
+```
+insert_charging_stops(uav, sequence):
+    report = is_feasible(sequence); if feasible: return as is
+    if policy does not plan stops: return None
+    for n_stops in 1..max_charge_stops:
+        for gap g ≤ failing step (not next to an existing stop):
+            for station s in 3 nearest online (+ nearest swap station):
+                for kind in {CHARGE full, SWAP if s swaps}:
+                    walk from boundary g with the stop inserted   # prefix reuse
+                    queue-aware: the stop starts at the earliest free slot/pack
+        keep the best feasible (earliest final time, then largest reserve margin)
+        congested (a full charge would queue): also try partial targets (1% bisection)
+```
+
+The planning copy of the scheduler is empty for `predictive` and holds the bookings for
+`queue_aware`.
+
+### 6.4 Insertion heuristics (PRD 10.3, 9.6)
+
+- **EnergyAwareInsertion**: regret-k.
+  ```
+  while pool and some route can take a task:
+      for each task: best and k-th best insertion gain over all routes and positions
+      choose argmax(regret + 0.1 · best gain) with best gain > 0
+      insert; recompute options only for the changed route
+  ```
+  Options try charging stops only for energy failures, only with the task appended.
+- **HungarianRolling**: gains of single-task routes; `linear_sum_assignment`.
+- **SequentialAuction**: SSI. Each round, every UAV bids the increase in its route finish
+  time for each task; the lowest bid wins.
+
+### 6.5 ALNS (PRD 10.5)
+
+```
+s = s_best = EAI solution;  T = start_temp_frac · |J(s)|
+for it < iterations_per_tick and time budget left:
+    destroy ~ adaptive weights over {random, worst, related, route, priority}
+            removes 10–30 % of assigned tasks
+    repair  ~ adaptive weights over {regret-2, regret-3, greedy}
+    accept if J' > J or rand < exp((J' − J)/T);  T ← cooling · T
+    scores (33 new best, 9 improving, 13 accepted), weights updated with reaction 0.1
+```
+
+### 6.6 Exact model (`allocation/milp.py`, CP-SAT)
+
+- Nodes: one depot per UAV, task visits, and `charge_copies` copies of each station.
+- Per UAV, an `add_circuit` over arc literals; a self-loop marks a skipped node, and the
+  depot's self-loop is an empty route.
+- On every used arc, time and SoC are propagated (integer seconds and mWh).
+- Charging time is linear in SoC up to the CC-CV knee and doubled above it:
+  `G(x) = max(x, 2x − knee)`.
+- Station slots: `add_cumulative` over optional intervals.
+- Reward: `add_element` over start-time buckets of `time_step_s`.
+- The objective is J scaled by 1e6, with a hint from regret insertion.
+- The decoded routes are re-evaluated with the route evaluator (planned J) and then
+  built exactly (executed J).
+
+### 6.7 Validator (`allocation/validator.py`, PRD 8.4)
+
+The rules are listed in ADR 0010. Energy is re-derived from each step's `energy_wh`
+chain, with a tolerance of `energy_tol_frac` (1%) of capacity.
+
+### 6.8 Statistics (`metrics/stats.py`)
+
+- Percentile bootstrap 95% CI of the mean (10 000 resamples, seeded).
+- Paired two-sided Wilcoxon signed-rank (`scipy.stats.wilcoxon`, zero differences
+  dropped) against the baseline.
+- Holm step-down correction over the metrics of each variant.

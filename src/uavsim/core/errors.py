@@ -31,3 +31,7 @@ class RoutingError(UavsimError):
 
 class NoPathError(RoutingError):
     """No collision-free path exists (or the start or goal lies inside an obstacle)."""
+
+
+class AllocationError(UavsimError):
+    """An allocator cannot handle the instance (e.g. MILPExact beyond its size limits)."""

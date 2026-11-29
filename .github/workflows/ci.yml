@@ -16,7 +16,7 @@ jobs:
       - name: Type-check
         run: uv run mypy src/uavsim
       - name: Tests
-        run: uv run pytest -q
+        run: uv run pytest -q -m "not slow"  # slow: full 90-min runs, run locally (ADR 0010)
       - name: CLI smoke
         run: |
           uv run uavsim --version && uv run uavsim hello

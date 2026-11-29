@@ -34,9 +34,12 @@ from typing import Any
 import networkx as nx
 
 from uavsim.agents.reflexes import (
+    LAND_BACK_MAX_ALT_M,
     ReflexContext,
     avoid_collisions,
     emergency_return,
+    escape_hazard,
+    land_back,
     lost_link,
     return_to_station,
 )
@@ -51,7 +54,17 @@ from uavsim.allocation.base import AllocationContext, TaskAllocator, make_alloca
 from uavsim.allocation.validator import validate_plan
 from uavsim.core.config import Config, fleet_uav_ids
 from uavsim.core.geometry import buffer_polygon, point_in_polygon, segment_intersects_prism
-from uavsim.core.types import Event, EventType, Plan, Task, TaskStatus, TaskType, UAVPlan, Vec3
+from uavsim.core.types import (
+    Event,
+    EventType,
+    Plan,
+    PlanStep,
+    Task,
+    TaskStatus,
+    TaskType,
+    UAVPlan,
+    Vec3,
+)
 from uavsim.cost.oracle import CostOracle
 from uavsim.energy.manager import EnergyManager
 from uavsim.energy.models import EnergyModel
@@ -60,7 +73,7 @@ from uavsim.logging.schemas import plan_record
 from uavsim.metrics.kpis import TaskLedger, latency_stats, pwc_now, task_kpis
 from uavsim.metrics.recorder import Recorder, StationSample, TickSample
 from uavsim.routing.base import make_planner
-from uavsim.routing.grid import VoxelGrid, hazard_key
+from uavsim.routing.grid import VoxelGrid, hazard_key, nfz_in_window
 from uavsim.routing.navigator import Navigator
 from uavsim.world.hazards import HazardManager
 from uavsim.world.world import World
@@ -268,6 +281,7 @@ class SimEngine:
             navigator=self.navigator,
             emit=self._emit,
             usable_fraction=cfg.energy.usable_fraction,
+            no_takeoff=lambda p: self.world.hazards.is_blocked(p, cfg.routing.hazard_buffer_m),
         )
         self.rctx = ReflexContext(
             cfg,
@@ -287,6 +301,7 @@ class SimEngine:
         }
         self._order = agents_by_id(self.agents)
         self._last_reflex = -math.inf
+        self._departures: dict[str, tuple[int, int]] = {}
         self._failed: set[str] = set()
         self._allocations = 0
         self._dispatches = 0
@@ -331,10 +346,11 @@ class SimEngine:
         if t - self._last_reflex >= self.cfg.agents.reflex_period_s - 1e-9:
             self._last_reflex = t
             for a in self._order:
-                if emergency_return(a, self.rctx, t):
+                if emergency_return(a, self.rctx, t) or escape_hazard(a, self.rctx, t):
                     self.trigger.dirty = True
             self._reserve_checks(t)
         avoid_collisions(self._order, self.rctx, t)
+        self._step_start_checks(t)
         any_avail = any(a.interruptible() and a.id in connected for a in self._order)
         if self.trigger.should_replan(t, any_avail):
             self._allocate(t, connected)
@@ -413,6 +429,7 @@ class SimEngine:
                 {"station": sid, "online": st.online, "usable": usable, "pos": list(st.pos)},
             )
             self.trigger.dirty = True
+            self._rebook(t)
             if usable and not moved:
                 continue
             for a in self._order:
@@ -478,12 +495,85 @@ class SimEngine:
         for a in self._order:
             if not a.alive or a.step is None or (not a.airborne and not a.route):
                 continue
-            pts = [a.uav.pos, *a.route]
+            pos = a.uav.pos
+            if a.step.target_id == "LAND" and all(
+                abs(q.x - pos.x) < 1e-6 and abs(q.y - pos.y) < 1e-6 for q in a.route
+            ):
+                continue  # a straight-down landing: the last resort, never aborted
+            pts = [pos, *a.route]
             blocked = [i for i in range(len(pts) - 1) if hc.segment(pts[i], pts[i + 1])]
             here_bad = a.airborne and hc.point(a.uav.pos)
             if not blocked and not here_bad:
                 continue
             self._repair(a, pts, hc, t)
+
+    def _rebook(self, t: float) -> None:
+        """Book every live plan's remaining stops again, in order of their planned start
+        (ADR 0010). A station change cancels bookings while the plans still predict their
+        stops; booking in planned order puts each back where it was."""
+        sched = self.scheduler
+        stops: list[tuple[float, str, PlanStep]] = []
+        for a in self._order:
+            sched.cancel_uav(a.id, t)
+            if not a.alive or a.plan is None:
+                continue
+            bm = self.energy.battery(a.spec)
+            for s in a.plan.steps[a.step_idx :]:
+                iv = sched.stop_interval(s, bm)
+                if iv is not None:
+                    stops.append((iv[1], a.id, s))
+        for _, uid, s in sorted(stops, key=lambda x: (x[0], x[1])):
+            sched.book_step(uid, s, self.energy.battery(self.agents[uid].spec), t)
+
+    def _step_start_checks(self, t: float) -> None:
+        """Check each step's route against the hazards once, when the step starts (ADR
+        0010). The periodic check at grid refreshes sees only the step being flown, so a
+        later step planned before a fire appeared (or reached a station where the UAV was
+        charging) would otherwise start on stale waypoints.
+
+        - Reflex plans (returns, landings, escapes) are left alone: they pick their own
+          hazard-aware targets.
+        - A UAV on (or just above) a pad inside a hazard stays down: the plan is aborted
+          and it lands back (taking off would fly through the hazard). No replan is
+          triggered for this, so it cannot loop every tick.
+        - An airborne UAV already inside the check zone is left to the periodic check and
+          the escape reflex: its route is the way out.
+        - Otherwise a blocked route is repaired; if that fails the plan is aborted.
+        """
+        hc: HazardCheck | None = None
+        buf = self.cfg.routing.hazard_buffer_m
+        for a in self._order:
+            s = a.step
+            if not a.alive or not a.route or s is None:
+                continue
+            key = (id(a.plan), a.step_idx)
+            if self._departures.get(a.id) == key:
+                continue
+            self._departures[a.id] = key
+            if a.rtb or s.target_id in _REFLEX_TARGETS:
+                continue
+            pos = a.uav.pos
+            if pos.z <= LAND_BACK_MAX_ALT_M and self.world.hazards.is_blocked(pos, buf):
+                self._emit(t, "ROUTE_ABORT", {"uav": a.id, "step": s.kind, "stay": True})
+                a.abort_plan(t, "hazard")
+                land_back(a, self.rctx, t)
+                continue
+            if hc is None:
+                hc = self._hazard_check()
+                if hc.empty:
+                    return
+            if a.airborne and hc.point(pos):
+                continue
+            pts = [pos, *a.route]
+            if any(hc.segment(pts[i], pts[i + 1]) for i in range(len(pts) - 1)):
+                self._repair(a, pts, hc, t)
+
+    def _abort_route(self, a: UAVAgent, step_kind: str, t: float) -> None:
+        """Abort a blocked route; a UAV that has just lifted off lands back."""
+        self._emit(t, "ROUTE_ABORT", {"uav": a.id, "step": step_kind})
+        a.abort_plan(t, "hazard")
+        land_back(a, self.rctx, t)
+        self.trigger.dirty = True
 
     def _repair(self, a: UAVAgent, pts: list[Vec3], hc: "HazardCheck", t: float) -> None:
         self._repairs += 1
@@ -494,15 +584,11 @@ class SimEngine:
         if not sweeping:
             goal = pts[-1] if len(pts) > 1 else None
             if goal is None or hc.point(goal):
-                self._emit(t, "ROUTE_ABORT", {"uav": a.id, "step": s.kind})
-                a.abort_plan(t, "hazard")
-                self.trigger.dirty = True
+                self._abort_route(a, s.kind, t)
                 return
             path = self.navigator.plan(a.uav.pos, goal, a.spec, t, a.uav.payload_kg)
             if path is None:
-                self._emit(t, "ROUTE_ABORT", {"uav": a.id, "step": s.kind})
-                a.abort_plan(t, "hazard")
-                self.trigger.dirty = True
+                self._abort_route(a, s.kind, t)
                 return
             a.replace_route(list(path.waypoints[1:]))
             self._emit(t, "ROUTE_REPAIR", {"uav": a.id, "step": s.kind})
@@ -555,7 +641,9 @@ class SimEngine:
             uid for uid, up in sorted(plan.uav_plans.items()) if up is not prev.uav_plans.get(uid)
         ]
         if self.validate_plans and changed:
-            for v in validate_plan(plan, snap, self.energy, only=changed):
+            for v in validate_plan(
+                plan, snap, self.energy, only=changed, hazards=self.world.hazards
+            ):
                 self._invalid_plans += 1
                 self._emit(
                     t,
@@ -586,6 +674,9 @@ class SimEngine:
 
     def _dispatch(self, a: UAVAgent, up: UAVPlan, t: float, algorithm: str) -> None:
         a.dispatch(up, t)
+        # Commit the plan's charge and swap stops to the planning reservation table
+        # (PRD 10.4); queue-aware planning reads it, the other policies ignore it.
+        self.scheduler.book_plan(a.id, up.steps, self.energy.battery(a.spec), t)
         for tid in plan_task_ids(up):
             if self.tasks.is_open(tid):
                 self.tasks.assign(tid, a.id)
@@ -747,8 +838,13 @@ class SimEngine:
         }
 
 
+_REFLEX_TARGETS = frozenset({"LAND", "ESCAPE"})
+
+
 class HazardCheck:
-    """Fires (grown by a buffer and their spread over a horizon) and active NFZs."""
+    """Fires (grown by a buffer and their spread over a horizon) and the NFZs in force at
+    some time within the horizon (one switching on before the next check counts: ADR 0010).
+    """
 
     def __init__(
         self,
@@ -765,7 +861,7 @@ class HazardCheck:
         self.nfzs = [
             (buffer_polygon(n.footprint, buffer_m), n.z_min - buffer_m, n.z_max + buffer_m)
             for n in hazards.nfzs.values()
-            if n.active(hazards.t)
+            if nfz_in_window(n, hazards.t, hazards.t + horizon_s)
         ]
         self.boxes = [(x - r, y - r, x + r, y + r) for x, y, r in self.fires] + [
             g.bounds for g, _, _ in self.nfzs

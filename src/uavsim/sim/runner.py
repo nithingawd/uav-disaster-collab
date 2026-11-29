@@ -31,11 +31,14 @@ def with_overrides(
     seed: int | None = None,
     duration_s: float | None = None,
     scenario: Path | None = None,
+    energy_policy: str | None = None,
 ) -> Config:
     """Copy of ``cfg`` with CLI overrides applied."""
     upd: dict[str, Any] = {}
     if algorithm is not None:
         upd["allocation"] = cfg.allocation.model_copy(update={"algorithm": algorithm})
+    if energy_policy is not None:
+        upd["energy"] = cfg.energy.model_copy(update={"policy": energy_policy})
     sim: dict[str, Any] = {}
     if seed is not None:
         sim["seed"] = seed

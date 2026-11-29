@@ -15,9 +15,11 @@
     redone (a nearer station, or a landing).
 - **Collision avoidance.** For each pair of airborne UAVs, the closest point of approach over
   the next ``avoid_lookahead_s`` is computed from their current velocities. If it is below
-  ``routing.min_separation_m``, the UAV with the lower id climbs ``avoid_step_m``. It
-  descends instead if the climb would enter a hazard. The offset is held for
-  ``avoid_hold_s`` after the last conflict, then removed.
+  ``routing.min_separation_m``, the UAV with the lower id steps ``avoid_step_m``
+  vertically away from the other: it climbs if it is level with or above the other and
+  descends if it is below (ADR 0010; climbing regardless flew a UAV taking off into one
+  landing above it). If that direction enters a hazard or a building, it tries the other
+  one. The offset is held for ``avoid_hold_s`` after the last conflict, then removed.
 - **Lost link.** A UAV with no path to a ground station keeps executing its plan for
   ``coordination.lost_link_timeout_s``.
   - After the timeout, a UAV that is working on a task finishes that step and then returns.
@@ -186,10 +188,15 @@ def emergency_land(agent: UAVAgent, rc: ReflexContext, t: float, reason: str) ->
     if spot is not None:
         path = rc.navigator.plan(p, spot, agent.spec, t, agent.uav.payload_kg)
     if path is None or spot is None:
+        # Last resort: straight down. Only buildings forbid it: a landing in a hazard's
+        # buffer (or even under a growing plume) beats hovering until the pack is empty
+        # (ADR 0010); the event says so.
         below = Vec3(p.x, p.y, 0.0)
-        if not rc.navigator.grid.map.segment_clear(p, below) or unsafe(below):
+        if not rc.navigator.grid.map.segment_clear(p, below):
             rc.emit(t, "RETURN_FAILED", {"uav": agent.id, "reason": reason})
             return False
+        if unsafe(below):
+            reason = f"{reason}_unsafe_spot"
         spot = below
         path = rc.navigator.planner.evaluate([p, below], agent.spec, agent.uav.payload_kg, t)
     arrive = t + path.time_s
@@ -214,6 +221,101 @@ def emergency_land(agent: UAVAgent, rc: ReflexContext, t: float, reason: str) ->
         "EMERGENCY_LANDING",
         {"uav": agent.id, "soc_wh": agent.battery.soc_wh, "at": list(spot), "reason": reason},
     )
+    return True
+
+
+ESCAPE_MAX_M = 1200.0
+_ESCAPE_STEP_M = 25.0
+_ESCAPE_DIRECTIONS = 16
+
+
+def escape_hazard(agent: UAVAgent, rc: ReflexContext, t: float) -> bool:
+    """Fly straight out of a hazard (ADR 0010).
+
+    For an airborne UAV inside a fire plume or an active NFZ with no plan: nothing can be
+    planned from inside a blocked voxel once the hazard is wider than the navigator's
+    escape radius. The UAV flies straight, at its altitude, to the nearest point (16
+    directions, 25 m rings, up to ``ESCAPE_MAX_M``) that is clear of the hazards grown by
+    the planning buffer plus one ring and has no building in the way. It is then
+    available to the allocator again.
+    """
+    p = agent.uav.pos
+    if not agent.alive or not agent.airborne or agent.plan is not None:
+        return False
+    if not rc.hazards.is_blocked(p):
+        return False
+    buf = rc.cfg.routing.hazard_buffer_m + _ESCAPE_STEP_M
+    sx, sy = rc.cfg.world.size_m
+    target: Vec3 | None = None
+    r = _ESCAPE_STEP_M
+    while target is None and r <= ESCAPE_MAX_M + 1e-9:
+        for k in range(_ESCAPE_DIRECTIONS):
+            ang = 2.0 * math.pi * k / _ESCAPE_DIRECTIONS
+            q = Vec3(p.x + r * math.cos(ang), p.y + r * math.sin(ang), p.z)
+            if not (0.0 <= q.x <= sx and 0.0 <= q.y <= sy):
+                continue
+            if rc.hazards.is_blocked(q, buf) or not rc.navigator.grid.map.segment_clear(p, q):
+                continue
+            target = q
+            break
+        r += _ESCAPE_STEP_M
+    if target is None:
+        rc.emit(t, "ESCAPE_FAILED", {"uav": agent.id})
+        return False
+    path = rc.navigator.planner.evaluate([p, target], agent.spec, agent.uav.payload_kg, t)
+    plan = UAVPlan(
+        agent.id,
+        (
+            PlanStep(
+                "GOTO",
+                "ESCAPE",
+                path.waypoints,
+                t,
+                t + path.time_s,
+                path.energy_wh,
+                agent.battery.soc_wh - path.energy_wh,
+            ),
+        ),
+    )
+    agent.dispatch(plan, t)
+    rc.emit(t, "ESCAPE", {"uav": agent.id, "to": list(target)})
+    return True
+
+
+LAND_BACK_MAX_ALT_M = 10.0
+"""A UAV this low that loses its route has just lifted off: it lands straight back."""
+
+
+def land_back(agent: UAVAgent, rc: ReflexContext, t: float) -> bool:
+    """Land straight down after a route abort right after take-off (ADR 0010).
+
+    A UAV that lifts off from a pad that a fire has reached would otherwise hover inside
+    the fire with no plan: nothing can plan a way out from there. Landing back puts it on
+    the ground (no incursion, no energy use) until a later round can plan it out.
+    """
+    p = agent.uav.pos
+    if not agent.alive or not agent.airborne or p.z > LAND_BACK_MAX_ALT_M:
+        return False
+    below = Vec3(p.x, p.y, 0.0)
+    if not rc.navigator.grid.map.segment_clear(p, below):
+        return False
+    path = rc.navigator.planner.evaluate([p, below], agent.spec, agent.uav.payload_kg, t)
+    plan = UAVPlan(
+        agent.id,
+        (
+            PlanStep(
+                "GOTO",
+                "LAND",
+                path.waypoints,
+                t,
+                t + path.time_s,
+                path.energy_wh,
+                agent.battery.soc_wh - path.energy_wh,
+            ),
+        ),
+    )
+    agent.dispatch(plan, t, rtb=True)
+    rc.emit(t, "LAND_BACK", {"uav": agent.id, "at": list(below)})
     return True
 
 
@@ -279,7 +381,7 @@ def avoid_collisions(
                 continue
             low = a if a.id < b.id else b
             other = b if low is a else a
-            _step_aside(low, rc, t)
+            _step_aside(low, other, rc, t)
             conflicts.append((low.id, other.id, d))
     for a in live:
         if a.z_off_target != 0.0 and t > a.avoid_until:
@@ -292,24 +394,22 @@ def _speed(a: UAVAgent) -> float:
     return math.sqrt(v.x * v.x + v.y * v.y + v.z * v.z)
 
 
-def _step_aside(agent: UAVAgent, rc: ReflexContext, t: float) -> None:
+def _step_aside(agent: UAVAgent, other: UAVAgent, rc: ReflexContext, t: float) -> None:
     acfg = rc.cfg.agents
     hold = t + acfg.avoid_hold_s
     if agent.z_off_target != 0.0:  # already avoiding: keep the offset longer
         agent.set_avoidance(agent.z_off_target, hold)
         return
     p = agent.uav.pos
-    up = Vec3(p.x, p.y, p.z + acfg.avoid_step_m)
-    if not rc.hazards.is_blocked(up):
-        agent.set_avoidance(acfg.avoid_step_m, hold)
+    away = 1.0 if p.z >= other.uav.pos.z else -1.0
+    for sign in (away, -away):
+        q = Vec3(p.x, p.y, p.z + sign * acfg.avoid_step_m)
+        if q.z <= 0 or rc.hazards.is_blocked(q):
+            continue
+        if sign < 0 and rc.navigator.grid.map.is_occupied(q):
+            continue
+        agent.set_avoidance(sign * acfg.avoid_step_m, hold)
         return
-    down = Vec3(p.x, p.y, p.z - acfg.avoid_step_m)
-    if (
-        down.z > 0
-        and not rc.hazards.is_blocked(down)
-        and not rc.navigator.grid.map.is_occupied(down)
-    ):
-        agent.set_avoidance(-acfg.avoid_step_m, hold)
 
 
 # --- lost link ----------------------------------------------------------------------------

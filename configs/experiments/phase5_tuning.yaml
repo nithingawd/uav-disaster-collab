@@ -1,0 +1,38 @@
+# Phase 5 tuning (ADR 0010): objective weights for EnergyAwareInsertion, chosen on seeds
+# 101-105, which are disjoint from the acceptance seeds 1-30.
+# Run: uv run uavsim experiment --config configs/experiments/phase5_tuning.yaml
+name: phase5_tuning
+kind: simulate
+base_config: configs/default.yaml
+seeds: { start: 101, count: 5 }
+processes: 10
+baseline: greedy_reactive
+metrics: { pwc: higher, energy_per_task_wh: lower }
+variants:
+  greedy_reactive:
+    allocation: { algorithm: greedy_nearest }
+    energy: { policy: reactive }
+  eai_prd_weights:
+    allocation: { algorithm: energy_aware_insertion, max_route_tasks: 1 }
+    energy: { policy: queue_aware }
+  eai_w1:
+    allocation:
+      algorithm: energy_aware_insertion
+      max_route_tasks: 1
+      priority_weight_base: 1.25
+      objective_weights: { alpha_energy: 0.003, gamma_late: 0.0, discount_half_life_s: 600 }
+    energy: { policy: queue_aware }
+  eai_w2:
+    allocation:
+      algorithm: energy_aware_insertion
+      max_route_tasks: 1
+      priority_weight_base: 1.25
+      objective_weights: { alpha_energy: 0.002, gamma_late: 0.0005, discount_half_life_s: 600 }
+    energy: { policy: queue_aware }
+  alns_w2:
+    allocation:
+      algorithm: alns
+      max_route_tasks: 1
+      priority_weight_base: 1.25
+      objective_weights: { alpha_energy: 0.002, gamma_late: 0.0005, discount_half_life_s: 600 }
+    energy: { policy: queue_aware }

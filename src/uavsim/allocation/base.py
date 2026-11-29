@@ -15,6 +15,8 @@ Task visits follow ``agents.uav_agent.task_action``, the same semantics the agen
 - DELIVERY is a ``PICKUP`` followed by a ``DROP``.
 """
 
+import heapq
+import itertools
 import math
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Mapping, Sequence
@@ -22,6 +24,8 @@ from dataclasses import dataclass
 from typing import Literal
 
 import networkx as nx
+import numpy as np
+import numpy.typing as npt
 
 from uavsim.agents.uav_agent import TaskAction, task_action
 from uavsim.core.config import Config
@@ -49,6 +53,7 @@ from uavsim.routing.navigator import Navigator
 from uavsim.world.world import WorldSnapshot
 
 _NEAR_M = 1.0
+_FULL_FRAC = 0.999
 _AT_STATION_M = 200.0
 
 
@@ -233,6 +238,35 @@ class PlanBuilder:
         """Station state from the snapshot."""
         return self.snap.stations[station_id]
 
+    def sweep_clear(self, pts: Sequence[Vec3]) -> bool:
+        """True if a coverage sweep clears the hazards until the next grid refresh.
+
+        A sweep follows its polygon, not the path planner, so it is checked here (ADR
+        0010): against this grid's hazard copy, grown by the planning buffer plus how far
+        a fire can spread (growth + wind drift) from the copy's time to the next refresh.
+        """
+        grid = self.nav.grid
+        hz = grid.hazards
+        spread = 0.0
+        for f in hz.fires.values():
+            w = grid.wind_at(Vec3(f.cx, f.cy, float(grid.z_levels[0])))
+            spread = max(spread, f.growth_mps + f.drift_factor * math.hypot(w.x, w.y))
+        ahead = max(0.0, self.t - hz.t) + self.cfg.sim.grid_refresh_s
+        buf = self.cfg.routing.hazard_buffer_m + spread * ahead
+        # bounding-box prefilter: the exact (shapely) check runs only near a hazard
+        x0, x1 = min(p.x for p in pts) - buf, max(p.x for p in pts) + buf
+        y0, y1 = min(p.y for p in pts) - buf, max(p.y for p in pts) + buf
+        boxes = [
+            (f.cx - f.radius_m, f.cy - f.radius_m, f.cx + f.radius_m, f.cy + f.radius_m)
+            for f in hz.fires.values()
+        ]
+        boxes += [n.footprint.bounds for n in hz.nfzs.values() if n.active(hz.t)]
+        if not any(
+            bx0 <= x1 and x0 <= bx1 and by0 <= y1 and y0 <= by1 for bx0, by0, bx1, by1 in boxes
+        ):
+            return True
+        return not any(hz.segment_blocked(a, b, buf) for a, b in itertools.pairwise(pts))
+
     def task_visits(self, uav: UAVState, task: Task) -> list[Visit] | None:
         """Visits that do ``task`` with exact task points (``None`` if impossible)."""
         spec = uav.spec
@@ -271,6 +305,8 @@ class PlanBuilder:
                 return None
             pts, _ = route
             assert a.airspeed is not None
+            if not self.sweep_clear(pts):
+                return None
             # Time the sweep with this grid's wind: at a constant airspeed the power is
             # constant, so the energy manager's ``P(airspeed) * duration`` then matches the
             # wind-aware path integral.
@@ -291,22 +327,33 @@ class PlanBuilder:
         hover = self.nav.task_point(task.location)
         if hover is None:
             return None
+        deadline = task.hard_deadline
+        if a.hold_until is not None:
+            # PRD 8.4 c8: a relay holds its whole window, so it must start by the window
+            # start; with a hold of the window's length, that is "end by the window end".
+            deadline = a.hold_until if deadline is None else min(deadline, a.hold_until)
         seq = SequenceStep(
             "TASK",
             location=hover,
             duration_s=a.hold_s,
             earliest_start=a.not_before,
-            hard_deadline=task.hard_deadline,
+            hard_deadline=deadline,
         )
         return [Visit("DO_TASK", task.id, hover, (hover,), seq, hover, hover, a)]
 
     def charge_visit(
-        self, uav: UAVState, station_id: str, kind: Literal["CHARGE", "SWAP"]
+        self,
+        uav: UAVState,
+        station_id: str,
+        kind: Literal["CHARGE", "SWAP"],
+        target_soc_frac: float = 1.0,
     ) -> Visit:
-        """Charge (to full) or swap at a station, landing on the UAV's pad."""
+        """Charge (to ``target_soc_frac`` of capacity) or swap at a station, landing on the
+        UAV's pad."""
         st = self.station(station_id)
         pad = self.nav.pad(uav.id, st)
-        seq = SequenceStep(kind, target_id=station_id)
+        frac = 1.0 if kind == "SWAP" else target_soc_frac
+        seq = SequenceStep(kind, target_id=station_id, target_soc_frac=frac)
         return Visit(kind, station_id, pad, (pad,), seq, st.pos, pad)
 
     def _pickup_point(self, uav: UAVState, task: Task) -> Vec3 | None:
@@ -443,7 +490,7 @@ class PlanBuilder:
                         out.soc_arrive_wh,
                     )
                 )
-            soc_after = cap if v.kind in ("CHARGE", "SWAP") else out.soc_end_wh
+            soc_after = cap if v.kind == "SWAP" else out.soc_end_wh
             steps.append(
                 PlanStep(
                     v.kind,
@@ -480,12 +527,164 @@ class PlanBuilder:
                 steps.append(
                     PlanStep("GOTO", v.target_id, path.waypoints, t, arrive, path.energy_wh, soc_a)
                 )
-            soc_end = uav.spec.battery_wh if v.kind in ("CHARGE", "SWAP") else soc_a
+            end, soc_end = arrive, soc_a
+            if v.kind in ("CHARGE", "SWAP"):
+                end, soc_end = self._forced_stop(uav, v, arrive, soc_a)
             steps.append(
-                PlanStep(v.kind, v.target_id, v.action_waypoints, arrive, arrive, 0.0, soc_end)
+                PlanStep(
+                    v.kind, v.target_id, v.action_waypoints, arrive, end, soc_a - soc_end, soc_end
+                )
             )
-            t, soc = arrive, soc_end
+            t, soc = end, soc_end
         return Draft(UAVPlan(uav.id, tuple(steps)), report, {})
+
+    def _forced_stop(
+        self, uav: UAVState, v: Visit, arrive: float, soc: float
+    ) -> tuple[float, float]:
+        """End time and SoC of a forced charge or swap: full pack, at the first free slot
+        (or pack) in the planning bookings, so the step's timing is real (ADR 0010)."""
+        st = self.station(v.target_id)
+        bm = self.energy.battery(uav.spec)
+        soc = max(soc, 0.0)
+        if v.kind == "SWAP" and st.swap_time_s is not None:
+            dur = st.swap_time_s
+            recharge = bm.charge_time_s(soc, bm.capacity_wh, st.charge_power_w)
+            start = self.energy.stations.earliest_start(st.id, arrive, dur, "SWAP", recharge)
+        else:
+            dur = bm.charge_time_s(soc, bm.capacity_wh, st.charge_power_w)
+            start = self.energy.stations.earliest_start(st.id, arrive, dur)
+        return (start if start is not None else arrive) + dur, bm.capacity_wh
+
+
+class HazardAwareLegs:
+    """Fast-oracle legs that go around buffered hazards and no-fly zones (ADR 0010).
+
+    The fast estimate's detour factor is calibrated on the city, not on the fires that
+    appear during a run (Phase 4 open issue 3). For a leg whose straight line crosses a
+    hazard column, the horizontal distance is replaced by the length of the shortest
+    8-connected path around the hazards on a coarse 2D grid (``coarse`` x the voxel size,
+    a cell blocked if any of its columns is). The fast estimate is scaled by that ratio.
+    Path planning would be exact but costs ~100 ms per long leg, and every hazard change
+    clears the oracle's cache; the final plan is still rebuilt with exact legs.
+    """
+
+    def __init__(self, oracle: CostOracle, coarse: int = 4) -> None:
+        self.oracle = oracle
+        self.coarse = coarse
+        self._reset()
+
+    def _reset(self) -> None:
+        grid = self.oracle.grid
+        self._key = grid.key
+        cols = grid.hazard_mask.any(axis=0)
+        self._cols = cols
+        self._any = bool(cols.any())
+        self._res = grid.res_xy
+        c = self.coarse
+        ny, nx = cols.shape
+        pad = np.zeros((-(-ny // c) * c, -(-nx // c) * c), dtype=bool)
+        pad[:ny, :nx] = cols
+        self._blocked = pad.reshape(pad.shape[0] // c, c, pad.shape[1] // c, c).any(axis=(1, 3))
+        self._cres = self._res * c
+        self._hit: dict[tuple[int, int, int, int], bool] = {}
+        self._ratio: dict[tuple[int, int, int, int], float] = {}
+        self._legs: dict[tuple[str, float, Vec3, Vec3], SegmentCost] = {}
+
+    def crosses(self, a: Vec3, b: Vec3) -> bool:
+        """True if the horizontal segment ``a -> b`` touches a hazard column."""
+        if not self._any:
+            return False
+        r = self._res
+        key = (int(a.x // r), int(a.y // r), int(b.x // r), int(b.y // r))
+        hit = self._hit.get(key)
+        if hit is None:
+            ny, nx = self._cols.shape
+            n = max(2, math.ceil(math.hypot(b.x - a.x, b.y - a.y) / (r / 2.0)) + 1)
+            hit = False
+            for i in range(n):
+                f = i / (n - 1)
+                ix = int((a.x + (b.x - a.x) * f) // r)
+                iy = int((a.y + (b.y - a.y) * f) // r)
+                if 0 <= ix < nx and 0 <= iy < ny and self._cols[iy, ix]:
+                    hit = True
+                    break
+            self._hit[key] = hit
+        return hit
+
+    def detour_ratio(self, a: Vec3, b: Vec3) -> float:
+        """Around-the-hazards distance over straight distance (``inf`` if walled in)."""
+        cr = self._cres
+        ny, nx = self._blocked.shape
+        s = (min(max(int(a.y // cr), 0), ny - 1), min(max(int(a.x // cr), 0), nx - 1))
+        g = (min(max(int(b.y // cr), 0), ny - 1), min(max(int(b.x // cr), 0), nx - 1))
+        key = (*s, *g)
+        hit = self._ratio.get(key)
+        if hit is not None:
+            return hit
+        straight = math.hypot(g[0] - s[0], g[1] - s[1])
+        if straight == 0:
+            self._ratio[key] = 1.0
+            return 1.0
+        length = _octile_astar(self._blocked, s, g)
+        ratio = max(1.0, length / straight) if math.isfinite(length) else math.inf
+        self._ratio[key] = ratio
+        return ratio
+
+    def __call__(self, spec: UAVSpec, payload_kg: float, a: Vec3, b: Vec3, t: float) -> SegmentCost:
+        """``LegCostFn`` for ``EnergyManager``."""
+        if self.oracle.grid.key != self._key:
+            self._reset()
+        key = (spec.cls, round(payload_kg, 3), a, b)
+        hit = self._legs.get(key)
+        if hit is not None:
+            return hit  # fast legs do not depend on time (the grid's wind is fixed)
+        est = self.oracle.fast(spec, a, b, t, payload_kg)
+        if not est.feasible or not self.crosses(a, b):
+            out = SegmentCost(est.energy_wh, est.time_s)
+        else:
+            k = self.detour_ratio(a, b)
+            out = (
+                SegmentCost(est.energy_wh * k, est.time_s * k)
+                if math.isfinite(k)
+                else SegmentCost(math.inf, math.inf)
+            )
+        self._legs[key] = out
+        return out
+
+
+def _octile_astar(blocked: npt.NDArray[np.bool_], s: tuple[int, int], g: tuple[int, int]) -> float:
+    """Shortest 8-connected path length (cells) on ``blocked``; start and goal are always
+    treated as free. ``inf`` if there is none."""
+    ny, nx = blocked.shape
+    sq2 = math.sqrt(2.0)
+
+    def h(c: tuple[int, int]) -> float:
+        dy, dx = abs(c[0] - g[0]), abs(c[1] - g[1])
+        return (sq2 - 1.0) * min(dy, dx) + max(dy, dx)
+
+    best: dict[tuple[int, int], float] = {s: 0.0}
+    heap: list[tuple[float, float, tuple[int, int]]] = [(h(s), 0.0, s)]
+    while heap:
+        _, d, c = heapq.heappop(heap)
+        if c == g:
+            return d
+        if d > best.get(c, math.inf):
+            continue
+        y, x = c
+        for dy in (-1, 0, 1):
+            for dx in (-1, 0, 1):
+                if dy == 0 and dx == 0:
+                    continue
+                n = (y + dy, x + dx)
+                if not (0 <= n[0] < ny and 0 <= n[1] < nx):
+                    continue
+                if blocked[n] and n != g:
+                    continue
+                nd = d + (sq2 if dy and dx else 1.0)
+                if nd < best.get(n, math.inf):
+                    best[n] = nd
+                    heapq.heappush(heap, (nd + h(n), nd, n))
+    return math.inf
 
 
 def station_at(snapshot: WorldSnapshot, nav: Navigator, uav: UAVState) -> str | None:
@@ -499,3 +698,83 @@ def station_at(snapshot: WorldSnapshot, nav: Navigator, uav: UAVState) -> str | 
         if d <= _AT_STATION_M and (best is None or d < best[0]):
             best = (d, sid)
     return best[1] if best else None
+
+
+def idle_charge_plan(
+    builder: PlanBuilder,
+    uav: UAVState,
+    snapshot: WorldSnapshot,
+) -> tuple[UAVPlan, bool] | None:
+    """Plan for a UAV without a task: charge (or swap), or ``None`` to stay as it is.
+
+    A UAV on the ground only takes off on a plan that passes the energy check; with
+    none, it stays landed (it uses no energy there). A UAV in the air that has no
+    feasible option is sent anyway (``forced``). It goes to the station whose planned
+    path costs the least energy, provided that is within its usable energy (online
+    stations first; at an offline one it lands and waits). If no station is in reach,
+    no plan is made and the agent's emergency reflexes act.
+    """
+    if uav.mode in ("QUEUED", "CHARGING"):
+        return None  # keep topping up (or waiting) where it is
+    # The UAV's own bookings must not queue it behind itself; they come back if it keeps
+    # its plan (the engine books a new plan's stops when it is dispatched).
+    stations = builder.energy.stations
+    own = stations.cancel_uav(uav.id, snapshot.t)
+    out = _idle_charge_plan(builder, uav, snapshot)
+    if out is None:
+        stations.restore(own)
+    return out
+
+
+def _idle_charge_plan(
+    builder: PlanBuilder,
+    uav: UAVState,
+    snapshot: WorldSnapshot,
+) -> tuple[UAVPlan, bool] | None:
+    cap = uav.spec.battery_wh
+    here = station_at(snapshot, builder.nav, uav)
+    if here is not None and uav.soc_wh >= _FULL_FRAC * cap:
+        return None
+    if here is not None and snapshot.stations[here].online:
+        kind = charge_kind(builder, here)
+        d = builder.build(uav, [builder.charge_visit(uav, here, kind)], check=False)
+        return (d.plan, not d.report.feasible) if d is not None else None
+    options: list[tuple[float, bool, str]] = []
+    for sid in sorted(snapshot.stations):
+        st = snapshot.stations[sid]
+        pad = builder.nav.pad(uav.id, st)
+        est = builder.oracle.fast(uav.spec, uav.pos, pad, snapshot.t, uav.payload_kg)
+        if est.feasible:
+            options.append((est.energy_wh, not st.online, sid))
+    for _, offline, sid in sorted(options, key=lambda o: (o[1], o[0])):
+        if offline:
+            continue
+        kind = charge_kind(builder, sid)
+        d = builder.build(uav, [builder.charge_visit(uav, sid, kind)])
+        if d is not None:
+            return d.plan, False
+    if here is not None or uav.pos.z <= 0.5:
+        return None  # on the ground: wait for a station to come back
+    floor = uav.spec.battery_wh * (1.0 - builder.cfg.energy.usable_fraction)
+    usable = uav.soc_wh - floor
+    best: tuple[bool, float, str, Draft] | None = None
+    for _, offline, sid in options:
+        kind = charge_kind(builder, sid)
+        d = builder.build(uav, [builder.charge_visit(uav, sid, kind)], check=False)
+        if d is None:
+            continue
+        need = sum(s.energy_wh for s in d.plan.steps if s.kind == "GOTO")
+        if need > usable:
+            continue
+        key = (offline, need, sid)
+        if best is None or key < best[:3]:
+            best = (offline, need, sid, d)
+    if best is None:
+        return None  # nothing within reach: the agent's reflexes take over
+    return best[3].plan, True
+
+
+def charge_kind(builder: PlanBuilder, station_id: str) -> Literal["CHARGE", "SWAP"]:
+    """Swap where the station can and has a pack in stock, else charge."""
+    st = builder.station(station_id)
+    return "SWAP" if st.swap_time_s is not None and (st.batteries or 0) > 0 else "CHARGE"

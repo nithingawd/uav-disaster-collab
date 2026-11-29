@@ -1,0 +1,18 @@
+# Small validation scenario for the exact MILP (PRD 14 Phase 5, 16 E7).
+# A 3 km x 3 km town with one fire and one no-fly zone. It has no scripted tasks or events:
+# each instance's tasks (8-12) and starting SoC are drawn by
+# uavsim.scenario.generator.small_instance from the run seed and the instance number.
+# Station and UAV ids refer to configs/experiments/small_validation_base.yaml.
+name: small_validation
+description: >
+  3 km x 3 km static instances (5 UAVs, 8-12 tasks, 2 stations, one fire, one NFZ) for the
+  optimality-gap study and the 50-instance plan-validator test.
+
+zones:
+  nfz:
+    - { id: NFZ-SV, polygon: [[1700,600],[2000,600],[2000,900],[1700,900]], z_min: 0, z_max: 1000 }
+  fires:
+    - { id: FIRE-SV, center: [1200, 2000], radius: 150, growth_mps: 0.0, drift_factor: 0.0, max_radius: 150 }
+
+generators:
+  random_tasks: { rate_per_min: 0.0 }
