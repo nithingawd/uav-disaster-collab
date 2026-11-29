@@ -477,11 +477,13 @@ class SimEngine:
         self.energy.wind = g.wind_fn()
         self._validate_routes(t)
 
-    def _hazard_check(self) -> "HazardCheck":
-        """Route check against hazards as they may be at the next refresh."""
+    def _hazard_check(self, horizon_s: float | None = None) -> "HazardCheck":
+        """Route check against hazards as they may be at the next refresh (or after
+        ``horizon_s``; 0 checks the live hazards plus the buffer)."""
         h = self.world.hazards
         buf = self.cfg.routing.hazard_buffer_m * self.cfg.agents.route_check_buffer_frac
-        return HazardCheck(h, buf, self.cfg.sim.grid_refresh_s, self.world.wind.wind_at)
+        hor = self.cfg.sim.grid_refresh_s if horizon_s is None else horizon_s
+        return HazardCheck(h, buf, hor, self.world.wind.wind_at)
 
     def _validate_routes(self, t: float) -> None:
         """Repair remaining routes that cross a hazard before the next refresh.
@@ -536,8 +538,11 @@ class SimEngine:
         - A UAV on (or just above) a pad inside a hazard stays down: the plan is aborted
           and it lands back (taking off would fly through the hazard). No replan is
           triggered for this, so it cannot loop every tick.
-        - An airborne UAV already inside the check zone is left to the periodic check and
-          the escape reflex: its route is the way out.
+        - An airborne UAV inside a live hazard (plus the check buffer) is left to the
+          periodic check and the escape reflex: its route is the way out.
+        - An airborne UAV outside the live hazards but inside the spread margin (e.g. just
+          lifted off a pad next to a fire) has its route checked against the live hazards
+          (ADR 0012). Skipping it let a route through the fire go unchecked.
         - Otherwise a blocked route is repaired; if that fails the plan is aborted.
         """
         hc: HazardCheck | None = None
@@ -562,11 +567,14 @@ class SimEngine:
                 hc = self._hazard_check()
                 if hc.empty:
                     return
+            chk = hc
             if a.airborne and hc.point(pos):
-                continue
+                chk = self._hazard_check(horizon_s=0.0)
+                if chk.point(pos):
+                    continue
             pts = [pos, *a.route]
-            if any(hc.segment(pts[i], pts[i + 1]) for i in range(len(pts) - 1)):
-                self._repair(a, pts, hc, t)
+            if any(chk.segment(pts[i], pts[i + 1]) for i in range(len(pts) - 1)):
+                self._repair(a, pts, chk, t)
 
     def _abort_route(self, a: UAVAgent, step_kind: str, t: float) -> None:
         """Abort a blocked route; a UAV that has just lifted off lands back."""

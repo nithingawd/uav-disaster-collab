@@ -1,14 +1,15 @@
 # Phase 5 acceptance (PRD 14 Phase 5): 30-seed comparison of EnergyAwareInsertion with
 # queue-aware scheduling against greedy + reactive, paired Wilcoxon with Holm correction.
+# Gate (ADR 0011): energy per task and critical response time significantly lower; PWC reported.
 # The EAI weights are the eai_w1 variant of phase5_tuning.yaml (seeds 101-105; ADR 0010).
 # Run: uv run uavsim experiment --config configs/experiments/phase5_acceptance.yaml
 name: phase5_acceptance
 kind: simulate
 base_config: configs/default.yaml
 seeds: { start: 1, count: 30 }
-processes: 10
+processes: 8
 baseline: greedy_reactive
-metrics: { pwc: higher, energy_per_task_wh: lower }
+metrics: { energy_per_task_wh: lower, critical_response_time_s: lower, pwc: higher }
 variants:
   greedy_reactive:
     allocation: { algorithm: greedy_nearest }

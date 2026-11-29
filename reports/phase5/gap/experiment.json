@@ -1,0 +1,43 @@
+{
+ "name": "small_validation_gap",
+ "kind": "gap",
+ "seeds": [
+  7
+ ],
+ "variants": {
+  "milp_exact": {
+   "allocation": {
+    "algorithm": "milp_exact",
+    "milp": {
+     "workers": 5
+    }
+   }
+  },
+  "energy_aware_insertion": {
+   "allocation": {
+    "algorithm": "energy_aware_insertion"
+   }
+  },
+  "alns": {
+   "allocation": {
+    "algorithm": "alns"
+   }
+  },
+  "sequential_auction": {
+   "allocation": {
+    "algorithm": "sequential_auction"
+   }
+  },
+  "hungarian_rolling": {
+   "allocation": {
+    "algorithm": "hungarian_rolling"
+   }
+  },
+  "greedy_nearest": {
+   "allocation": {
+    "algorithm": "greedy_nearest"
+   }
+  }
+ },
+ "wall_s": 305.00934251800027
+}
