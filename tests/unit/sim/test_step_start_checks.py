@@ -76,3 +76,28 @@ def test_uav_inside_the_live_fire_is_left_to_the_escape_reflex():
     eng._step_start_checks(eng.world.t)
 
     assert a.route == [q]
+
+
+def test_station_with_a_pad_inside_the_route_check_is_unusable_for_planning():
+    """A pad that the route check would refuse as a goal (inside a fire's spread margin)
+    must not be planned to, even if the station is clear of the live fire plus the planning
+    buffer. Otherwise every replan sends a UAV there and every step start aborts it
+    (comm_blackout seed 1 abort loop, ADR 0016)."""
+    eng = _engine()
+    st = eng.world.stations["S1"]
+    c = st.pos
+    pad = max(eng.navigator.pads(st), key=lambda p: math.hypot(p.x - c.x, p.y - c.y))
+    ux, uy = (pad.x - c.x, pad.y - c.y) if pad != c else (1.0, 0.0)
+    n = math.hypot(ux, uy)
+    r = 200.0
+    d = r + eng.cfg.routing.hazard_buffer_m + 20.0  # from the outermost pad, away from c
+    fire = FireHazard(
+        "FIRE-T", pad.x + d * ux / n, pad.y + d * uy / n, r, growth_mps=2.0, drift_factor=0.0
+    )
+    eng.world.hazards.add_fire(fire)
+    assert not eng.world.hazards.is_blocked(c, eng.cfg.routing.hazard_buffer_m)
+    assert eng._hazard_check().point(pad)
+
+    eng._sync_stations(eng.world.t)
+
+    assert not eng.scheduler.station("S1").online

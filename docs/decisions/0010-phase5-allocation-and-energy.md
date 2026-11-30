@@ -24,6 +24,7 @@ Two decisions came from the human:
 **Objective (§8.3)**
 - `w_j = priority_weight_base^(p_j − 1)` and `λ_j = ln2 / discount_half_life_s · w_j / w_max`.
   Critical tasks lose value fastest. Reward is `w_j · exp(−λ_j · max(0, t_start − release))`.
+  (Amended by ADR 0014: the discount now runs from `max(release, window start)`.)
 - Horizon lateness: an unassigned task is charged `γ · w · max(0, H − d)` with
   `H = t + horizon_s`. An assigned task is charged `late(end) − late(H)`. Serving a late
   task therefore always raises J (test `test_serving_a_late_task_beats_leaving_it`).

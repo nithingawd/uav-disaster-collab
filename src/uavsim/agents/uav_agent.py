@@ -638,6 +638,12 @@ class UAVAgent:
                 continue
             rem = dt - used
             if dh < 1e-3:  # vertical segment (take-off, landing, band change)
+                if self.z_off_target != 0.0:
+                    # Avoiding: hold the path altitude, or the climb/descent would cancel
+                    # the offset (ADR 0015).
+                    self.speed = 0.0
+                    self._hold_energy(rem, t + used)
+                    return dt
                 need = abs(dz) / climb
                 step_t = min(rem, need)
                 frac = step_t / need
@@ -710,13 +716,15 @@ class UAVAgent:
             return True
         if self.ctx.no_takeoff is not None and self.ctx.no_takeoff(self.path_pos):
             return False
-        sid = self.ctx.stations.near(self.path_pos, _STATION_MATCH_M)
-        if sid is None or self.ctx.stations.request_departure(
-            sid, t, self.acfg.departure_interval_s
-        ):
-            self._takeoff_cleared = True
-            return True
-        return False
+        st = self.ctx.stations
+        sid = st.near(self.path_pos, _STATION_MATCH_M)
+        interval = self.acfg.departure_interval_s
+        if sid is None:  # e.g. the pads of a mobile station that has moved (ADR 0015)
+            ok = st.request_departure_at(self.path_pos, t, interval, _STATION_MATCH_M)
+        else:
+            ok = st.request_departure(sid, t, interval)
+        self._takeoff_cleared = ok
+        return ok
 
     def _hold_energy(self, dt: float, t: float) -> None:
         """Energy for holding position for ``dt`` (zero on the ground)."""

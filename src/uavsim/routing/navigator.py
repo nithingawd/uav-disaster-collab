@@ -73,15 +73,18 @@ class Navigator:
 
     # --- points -----------------------------------------------------------------------
 
-    def pad(self, uav_id: str, station: ChargingStation) -> Vec3:
-        """Landing pad of ``uav_id`` at ``station`` (the station point if none is clear)."""
+    def pads(self, station: ChargingStation) -> tuple[Vec3, ...]:
+        """All landing pads of ``station`` (the station point if none is clear)."""
         key = (station.id, station.pos)
         pads = self._pads.get(key)
         if pads is None:
             pads = self._find_pads(station.pos)
             self._pads[key] = pads
-        if not pads:
-            return station.pos
+        return pads or (station.pos,)
+
+    def pad(self, uav_id: str, station: ChargingStation) -> Vec3:
+        """Landing pad of ``uav_id`` at ``station`` (the station point if none is clear)."""
+        pads = self.pads(station)
         return pads[self.uav_index.get(uav_id, 0) % len(pads)]
 
     def _find_pads(self, c: Vec3) -> tuple[Vec3, ...]:

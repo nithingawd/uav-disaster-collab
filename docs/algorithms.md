@@ -571,8 +571,12 @@ The ledger handles the task statuses.
   `SoC - 1.1 * remaining_route_length * e_per_m < floor` re-plans its return. If it is
   already on a reflex return, it lands.
 - **Collision avoidance**:
-  - For each pair of airborne UAVs, take the closest approach over `avoid_lookahead_s`:
-    `t* = clamp(-dp·dv / |dv|^2, 0, T)`, `d = |dp + dv t*|`.
+  - Each airborne UAV's track over `avoid_lookahead_s` is predicted in 1 s samples
+    (ADR 0015). A UAV flying a route follows its remaining waypoints: airspeed
+    horizontally (slowed on steep legs), climb rate vertically, plus its current avoidance
+    offset. Any other UAV keeps its current velocity.
+  - For each pair, take the closest approach of the two piecewise-linear tracks. Within a
+    sample: `t* = clamp(-dp·dv / |dv|^2, 0, 1 s)`, `d = |dp + dv t*|`.
   - If `d < min_separation_m`, the lower id climbs `avoid_step_m` (it descends if a hazard
     blocks the climb).
   - The offset is held `avoid_hold_s` after the last conflict.
@@ -619,7 +623,8 @@ Design decisions: ADR 0010. Only available UAVs are planned; busy UAVs keep thei
 ```
 w_j     = base^(p_j − 1)                         base = priority_weight_base
 λ_j     = ln 2 / half_life · w_j / w_max         critical tasks decay fastest
-R_j(t)  = w_j · exp(−λ_j · max(0, t − release_j))
+a_j     = max(release_j, window_start_j)         earliest start (ADR 0014)
+R_j(t)  = w_j · exp(−λ_j · max(0, t − a_j))
 late_j(t) = w_j · max(0, t − soft_deadline_j)
 J = Σ_assigned [R_j(start) − γ (late_j(end) − late_j(H))]
     − α Σ energy − β Σ queue wait − switch_penalty · reassignments

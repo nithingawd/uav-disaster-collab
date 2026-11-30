@@ -216,3 +216,74 @@ def test_escape_flies_out_of_a_hazard(engine):
     assert not engine.world.hazards.is_blocked(goal, engine.cfg.routing.hazard_buffer_m)
     assert goal.z == pytest.approx(90.0)
     assert not escape_hazard(a, engine.rctx, 0.0)  # has a plan now
+
+
+# --- route-aware avoidance and off-station take-off (ADR 0015) ------------------------------
+
+
+def _flying(a, pos, vel, route):
+    """Put ``a`` in the travel phase of a GOTO along ``route`` (path positions)."""
+    _set(a, pos, vel)
+    a.dispatch(plan(a.id, PlanStep("GOTO", "X", tuple(route), 0, 100, 0, 0)), 0.0)
+    _set(a, pos, vel)
+    assert a.phase == "travel"
+    a.route = list(route)
+    a.speed = math.hypot(vel.x, vel.y)
+
+
+def test_avoidance_sees_a_conflict_after_a_route_turn(engine):
+    """Seed 9 of phase6_comm_blackout: the other UAV heads away, then turns at its next
+    waypoint and flies through the hovering UAV. Extrapolating its velocity misses that."""
+    lo, hi = engine.agents["SCOUT-01"], engine.agents["SCOUT-02"]
+    hover = Vec3(3100, 3012.5, 90)
+    _set(lo, hover, Vec3(0, 0, 0))
+    turn = Vec3(3070, 2972.5, 90)
+    _flying(hi, Vec3(3060, 2972.5, 90), Vec3(12, 0, 0), [turn, Vec3(3130, 3052.5, 90)])
+    d, _ = closest_approach(lo.uav.pos, lo.uav.vel, hi.uav.pos, hi.uav.vel, 6.0)
+    assert d > engine.cfg.routing.min_separation_m  # the old test sees nothing
+    conflicts = avoid_collisions(engine._order, engine.rctx, 0.0)
+    assert conflicts and conflicts[0][:2] == ("SCOUT-01", "SCOUT-02")
+    assert lo.z_off_target != 0.0
+
+
+def test_avoidance_ignores_a_route_that_turns_away(engine):
+    """The converse: velocity points at the hovering UAV, but the route turns away first."""
+    lo, hi = engine.agents["SCOUT-01"], engine.agents["SCOUT-02"]
+    _set(lo, Vec3(3100, 3012.5, 90), Vec3(0, 0, 0))
+    turn = Vec3(3062, 3012.5, 90)
+    _flying(hi, Vec3(3050, 3012.5, 90), Vec3(12, 0, 0), [turn, Vec3(3062, 2900, 90)])
+    assert avoid_collisions(engine._order, engine.rctx, 0.0) == []
+
+
+def test_take_off_away_from_any_station_is_spaced(engine):
+    """Seed 28: two UAVs on the pads of a station that has since moved away took off in
+    the same second. Departures with no station near are spaced by position."""
+    a, b = engine.agents["SCOUT-01"], engine.agents["SCOUT-02"]
+    far = Vec3(4000, 5000, 0)  # no station within the match radius
+    assert engine.stations.near(far, 200.0) is None
+    for ag, x in ((a, 0.0), (b, 25.0)):
+        ag.path_pos = Vec3(far.x + x, far.y, 0.0)
+        ag.uav.pos = ag.path_pos
+        ag.route = [Vec3(far.x + x, far.y, 30.0)]
+        ag._takeoff_cleared = False
+    interval = engine.cfg.agents.departure_interval_s
+    assert a._cleared_for_takeoff(100.0)
+    assert not b._cleared_for_takeoff(100.0)
+    assert not b._cleared_for_takeoff(100.0 + interval - 1)
+    assert b._cleared_for_takeoff(100.0 + interval)
+
+
+def test_avoiding_uav_holds_its_vertical_leg(engine):
+    """Seed 28 after the first fix: a landing UAV told to climb away descended anyway,
+    because its path kept descending under the offset. While avoiding, a UAV on a
+    vertical leg holds its path altitude."""
+    a = engine.agents["HEAVY-03"]
+    p = Vec3(3000, 8000, 40.0)
+    _flying(a, p, Vec3(0, 0, -3), [Vec3(p.x, p.y, 0.0)])
+    a.set_avoidance(engine.cfg.agents.avoid_step_m, 20.0)
+    fly(a, 0.0, 10, until=lambda _a: False)
+    assert a.uav.pos.z == pytest.approx(p.z + engine.cfg.agents.avoid_step_m)
+    fly(a, 10.0, 40, until=lambda _a: False)  # avoidance over: it lands
+    a.set_avoidance(0.0, -math.inf)
+    fly(a, 50.0, 60, until=lambda _a: False)
+    assert a.uav.pos.z == pytest.approx(0.0)

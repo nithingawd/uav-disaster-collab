@@ -29,6 +29,44 @@ def test_weights_rates_and_reward():
     assert p.reward(crit, 0.0) == pytest.approx(16.0)  # before release: full weight
 
 
+def test_windowed_task_discounted_from_window_start():
+    """ADR 0014: a task that cannot start before its window opens is discounted from
+    ``max(release, window start)``, not from release."""
+    p = ObjectiveParams(weight_base=2.0, half_life_s=1800.0)
+    base = _task(5, release=100.0)
+    relay = Task(
+        "R",
+        TaskType.RELAY,
+        5,
+        Vec3(0, 0, 90),
+        None,
+        frozenset(),
+        100.0,
+        5000.0,
+        None,
+        900,
+        time_window=(1300.0, 2200.0),
+    )
+    assert p.reward(relay, 1300.0) == pytest.approx(16.0)  # starts as its window opens
+    assert p.reward(relay, 3100.0) == pytest.approx(8.0)  # one half-life after the window
+    assert p.reward(relay, 3100.0) == pytest.approx(p.reward(base, 1900.0))
+    early = Task(
+        "E",
+        TaskType.RELAY,
+        5,
+        Vec3(0, 0, 90),
+        None,
+        frozenset(),
+        500.0,
+        5000.0,
+        None,
+        900,
+        time_window=(200.0, 1100.0),
+    )  # a window that opens before release: release still counts
+    assert p.reward(early, 500.0) == pytest.approx(16.0)
+    assert p.reward(early, 2300.0) == pytest.approx(8.0)
+
+
 def test_lateness_and_horizon_penalty():
     p = ObjectiveParams(gamma_late=0.005, horizon_t=3600.0)
     t = _task(3, soft=1000.0)  # w = 4

@@ -359,6 +359,79 @@ def closest_approach(
     return d, tc
 
 
+_TRACK_STEP_S = 1.0
+
+
+def _following_route(a: UAVAgent) -> bool:
+    return a.phase == "travel" and bool(a.route)
+
+
+def predict_track(a: UAVAgent, horizon_s: float, step_s: float = _TRACK_STEP_S) -> list[Vec3]:
+    """Positions of ``a`` at ``0, step_s, …`` up to ``horizon_s`` (ADR 0015).
+
+    A UAV flying a route is predicted along its remaining waypoints: horizontal legs at
+    its airspeed (slowed to the climb rate on steep legs, wind ignored) and vertical legs
+    at the climb rate, plus its current avoidance offset. Any other UAV (hovering, working
+    on a task, sweeping) keeps its current velocity.
+    """
+    n = max(1, math.ceil(horizon_s / step_s - 1e-9))
+    p0 = a.uav.pos
+    if not _following_route(a):
+        v = a.uav.vel
+        return [
+            Vec3(p0.x + v.x * k * step_s, p0.y + v.y * k * step_s, p0.z + v.z * k * step_s)
+            for k in range(n + 1)
+        ]
+    off = p0.z - a.path_pos.z
+    climb = a.spec.climb_rate
+    cur = a.path_pos
+    route = list(a.route)
+    out = [p0]
+    for _ in range(n):
+        rem = step_s
+        while rem > 1e-9 and route:
+            b = route[0]
+            dh = math.hypot(b.x - cur.x, b.y - cur.y)
+            dz = b.z - cur.z
+            if dh < 1e-3 and abs(dz) < 1e-3:
+                cur = route.pop(0)
+                continue
+            if dh < 1e-3:
+                if a.z_off_target != 0.0:  # avoiding: holds a vertical leg
+                    break
+                seg_t = abs(dz) / climb
+            else:
+                hs = a.airspeed if abs(dz) < 1e-6 else min(a.airspeed, climb * dh / abs(dz))
+                seg_t = dh / max(hs, 1e-3)
+            if seg_t <= rem:
+                cur = route.pop(0)
+                rem -= seg_t
+            else:
+                f = rem / seg_t
+                cur = Vec3(cur.x + (b.x - cur.x) * f, cur.y + (b.y - cur.y) * f, cur.z + dz * f)
+                rem = 0.0
+        out.append(Vec3(cur.x, cur.y, cur.z + off))
+    return out
+
+
+def track_approach(ta: Sequence[Vec3], tb: Sequence[Vec3], step_s: float) -> tuple[float, float]:
+    """``(min_distance, t)`` of two piecewise-linear tracks sampled every ``step_s``."""
+    best, best_t = math.inf, 0.0
+    for k in range(min(len(ta), len(tb)) - 1):
+        a0, a1, b0, b1 = ta[k], ta[k + 1], tb[k], tb[k + 1]
+        va = Vec3((a1.x - a0.x) / step_s, (a1.y - a0.y) / step_s, (a1.z - a0.z) / step_s)
+        vb = Vec3((b1.x - b0.x) / step_s, (b1.y - b0.y) / step_s, (b1.z - b0.z) / step_s)
+        d, tc = closest_approach(a0, va, b0, vb, step_s)
+        if d < best:
+            best, best_t = d, k * step_s + tc
+    return best, best_t
+
+
+def _reach_speed(a: UAVAgent) -> float:
+    s = _speed(a)
+    return max(s, a.airspeed) if _following_route(a) else s
+
+
 def avoid_collisions(
     agents: Sequence[UAVAgent], rc: ReflexContext, t: float
 ) -> list[tuple[str, str, float]]:
@@ -370,13 +443,20 @@ def avoid_collisions(
     sep = rc.cfg.routing.min_separation_m
     live = [a for a in agents if a.alive and a.airborne]
     conflicts: list[tuple[str, str, float]] = []
+    tracks: dict[str, list[Vec3]] = {}
+
+    def track(x: UAVAgent) -> list[Vec3]:
+        if x.id not in tracks:
+            tracks[x.id] = predict_track(x, acfg.avoid_lookahead_s)
+        return tracks[x.id]
+
     for i, a in enumerate(live):
         for b in live[i + 1 :]:
             pa, pb = a.uav.pos, b.uav.pos
-            reach = sep + acfg.avoid_lookahead_s * (_speed(a) + _speed(b))
+            reach = sep + acfg.avoid_lookahead_s * (_reach_speed(a) + _reach_speed(b))
             if abs(pa.x - pb.x) > reach or abs(pa.y - pb.y) > reach or abs(pa.z - pb.z) > reach:
                 continue
-            d, _ = closest_approach(pa, a.uav.vel, pb, b.uav.vel, acfg.avoid_lookahead_s)
+            d, _ = track_approach(track(a), track(b), _TRACK_STEP_S)
             if d >= sep:
                 continue
             low = a if a.id < b.id else b

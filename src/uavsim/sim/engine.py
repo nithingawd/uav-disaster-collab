@@ -441,19 +441,25 @@ class SimEngine:
                 a.abort_plan(t, reason)
                 self.trigger.dirty = True
 
-    def _station_ok(self, station_id: str) -> bool:
-        """False while a hazard (with the planning buffer) covers the station."""
+    def _station_ok(self, station_id: str, hc: "HazardCheck | None" = None) -> bool:
+        """False while a hazard covers the station: the station point within the planning
+        buffer, or any of its pads inside the route check (ADR 0016). The route check
+        aborts any route that ends there, so planning to it would loop."""
         st = self.world.stations[station_id]
-        return not self.world.hazards.is_blocked(st.pos, self.cfg.routing.hazard_buffer_m)
+        if self.world.hazards.is_blocked(st.pos, self.cfg.routing.hazard_buffer_m):
+            return False
+        hc = hc or self._hazard_check()
+        return not any(hc.point(p) for p in self.navigator.pads(st))
 
     def _sync_stations(self, t: float) -> None:
         """Copy station changes to the runtime and the planning scheduler.
 
         For planning, a station counts as offline while a hazard covers it.
         """
+        hc = self._hazard_check()
         for sid, st in self.world.stations.items():
             planned = self.scheduler.station(sid)
-            usable = st.online and self._station_ok(sid)
+            usable = st.online and self._station_ok(sid, hc)
             moved = planned.pos != st.pos
             changed = planned.online != usable or moved
             self.stations.sync(st)

@@ -2,13 +2,15 @@
 
 **Objective (maximised).**
 
-    J = sum_j w_j * exp(-lambda_j * (tau_j - release_j))      time-discounted reward
+    J = sum_j w_j * exp(-lambda_j * max(0, tau_j - a_j))      time-discounted reward
         - alpha * sum_i E_used,i                               energy
         - beta  * sum_i W_i                                    charging-queue waiting
         - gamma * sum_j w_j * max(0, end_j - soft_deadline_j)  lateness
         - switch_penalty * (tasks moved away from their previous UAV)
 
 - ``w_j = base^(p_j - 1)`` (PRD 8.1).
+- ``a_j = max(release_j, window start_j)`` is the earliest start (ADR 0014). For a task
+  without a time window it is the release time, as in PRD 8.3.
 - ``tau_j`` is the task's start: arrival at its first visit, or the window start for a
   relay that arrives early. ``end_j`` is when its last visit ends, so
   ``end_j - d_j = tau_j + dur_j - d_j``.
@@ -83,10 +85,10 @@ class ObjectiveParams:
         return _LN2 / self.half_life_s * self.weight(task) / self.weight_base**4
 
     def reward(self, task: Task, start_t: float) -> float:
-        """``w_j * exp(-lambda_j * (tau_j - release_j))``; a start before release earns
-        the full weight."""
+        """``w_j * exp(-lambda_j * (tau_j - a_j))`` with ``a_j`` the earliest start
+        (:func:`earliest_start`); a start before ``a_j`` earns the full weight."""
         return self.weight(task) * math.exp(
-            -self.rate(task) * max(0.0, start_t - task.release_time)
+            -self.rate(task) * max(0.0, start_t - earliest_start(task))
         )
 
     def lateness(self, task: Task, end_t: float) -> float:
@@ -102,6 +104,17 @@ class ObjectiveParams:
     def unassigned_penalty(self, tasks: Sequence[Task]) -> float:
         """``gamma * sum w_j * max(0, H - d_j)`` over ``tasks`` (a plan-level constant)."""
         return self.gamma_late * sum(self.horizon_lateness(t) for t in tasks)
+
+
+def earliest_start(task: Task) -> float:
+    """``a_j = max(release_j, window start_j)``: the reward discount clock (ADR 0014).
+
+    A task with a time window cannot start before the window opens, so waiting for it is
+    not a delay the plan can avoid.
+    """
+    if task.time_window is None:
+        return task.release_time
+    return max(task.release_time, task.time_window[0])
 
 
 @dataclass(frozen=True)

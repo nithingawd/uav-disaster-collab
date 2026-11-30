@@ -409,6 +409,7 @@ class StationRuntime:
             s.id: _Bay(replace(s), [], [], s.batteries or 0, []) for s in stations
         }
         self._last_departure: dict[str, float] = {}
+        self._field_departures: list[tuple[Vec3, float]] = []
 
     # --- queries ----------------------------------------------------------------------
 
@@ -458,6 +459,17 @@ class StationRuntime:
         if last is not None and t - last < interval_s - _EPS_S:
             return False
         self._last_departure[station_id] = t
+        return True
+
+    def request_departure_at(self, pos: Vec3, t: float, interval_s: float, within_m: float) -> bool:
+        """Take-off clearance away from any station (ADR 0015): at most one departure
+        within ``within_m`` (horizontal) of ``pos`` every ``interval_s``."""
+        self._field_departures = [
+            (q, t0) for q, t0 in self._field_departures if t - t0 < interval_s - _EPS_S
+        ]
+        if any(math.hypot(q.x - pos.x, q.y - pos.y) <= within_m for q, _ in self._field_departures):
+            return False
+        self._field_departures.append((pos, t))
         return True
 
     def request(self, station_id: str, uav_id: str) -> bool:

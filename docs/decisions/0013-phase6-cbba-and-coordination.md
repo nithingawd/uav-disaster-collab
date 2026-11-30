@@ -202,14 +202,11 @@ every group, which in practice means `centralized` mode.
   GCS group exists; it keeps its plans and charges.
 - With `relay_role` on, two UAVs no longer fly surveys, which may lower PWC. The role is
   off by default.
-- **Relay reward (open, not changed).** The PRD 8.3 reward is discounted from
+- **Relay reward (resolved by ADR 0014).** The PRD 8.3 reward was discounted from
   `release_time`. An implicit relay is released when it is planned, but it cannot start
-  before its window, which opens 10–20 minutes later. Under the experiment weights a
-  feasible 900 s shift therefore scores below zero: reward 0.66 against 363 Wh × 0.003 =
-  1.09. It is then declined even by an idle relay UAV. Discounting from
-  `max(release, window start)` would fix this, but it changes the objective for every
-  time-windowed task, including the scripted REL-03 of the Phase 5 default scenario. It
-  is left for a human decision.
+  before its window, so a feasible 900 s shift scored below zero (reward 0.66 against
+  363 Wh × 0.003 = 1.09). Idle relay UAVs then declined it. By human decision, the reward
+  is now discounted from `max(release, window start)` for every task (ADR 0014).
 - Open items: line-of-sight radio (it would need a comm-model change), relay handover for
   scripted relays longer than endurance (ADR 0010 Q1 still holds for them), and
   coalition tasks (`min_uavs > 1`) and survey splitting across k UAVs (§9.7 stretch, not

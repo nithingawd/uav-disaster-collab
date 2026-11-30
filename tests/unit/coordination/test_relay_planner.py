@@ -194,6 +194,56 @@ def test_shift_feasible_for_relay_uav(default_cfg: Config) -> None:
     assert kit.eval.evaluate(uav, [item], 0.0).feasible
 
 
+def test_feasible_shift_has_positive_value_under_experiment_weights(
+    default_cfg: Config,
+) -> None:
+    """ADR 0014: a planned relay whose window opens later is still worth flying. With
+    the discount counted from release, this shift scored -0.11 under the Phase 5/6
+    acceptance weights (-0.43 for the 7 km shifts seen in the acceptance run), so idle
+    relay UAVs declined it."""
+    from uavsim.allocation.base import AllocationContext
+    from uavsim.allocation.insertion import RouteKit
+    from uavsim.core.types import Capability, Task
+    from uavsim.sim.runner import build_engine
+
+    alloc = default_cfg.allocation
+    weights = alloc.objective_weights.model_copy(
+        update={"alpha_energy": 0.003, "gamma_late": 0.0, "discount_half_life_s": 600.0}
+    )
+    cfg = default_cfg.model_copy(
+        update={
+            "allocation": alloc.model_copy(
+                update={"objective_weights": weights, "priority_weight_base": 1.25}
+            )
+        }
+    )
+    eng = build_engine(cfg)
+    co = cfg.coordination
+    w0 = 900.0  # opens 15 min after release, as planned relays do
+    task = Task(
+        id="IREL-T",
+        type=TaskType.RELAY,
+        priority=co.relay_priority,
+        location=Vec3(6360.0, 4340.0, co.relay_altitude_m),
+        geometry=None,
+        required_caps=frozenset({Capability.COMM_RELAY}),
+        release_time=0.0,
+        soft_deadline=w0 + co.relay_shift_s,
+        hard_deadline=None,
+        duration_est=co.relay_shift_s,
+        time_window=(w0, w0 + co.relay_shift_s),
+    )
+    eng.world.add_task(task)
+    snap = eng.world.snapshot()
+    kit = RouteKit(AllocationContext(eng.cfg, eng.navigator), snap, eng.oracle, eng.energy, None)
+    uav = snap.uavs["RELAY-01"]
+    item = kit.task_item(uav, snap.tasks["IREL-T"])
+    assert item is not None
+    state = kit.eval.evaluate(uav, [item], 0.0)
+    assert state.feasible
+    assert state.value > 0.0
+
+
 def test_ongoing_disconnection_extends_to_blackout_end(world: World) -> None:
     uavs = _alone_in_dark(world)
     samples = predict_positions({}, uavs, 0.0, 600.0, 30.0)
