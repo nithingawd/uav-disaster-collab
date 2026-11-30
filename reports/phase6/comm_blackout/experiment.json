@@ -1,0 +1,86 @@
+{
+ "name": "phase6_comm_blackout",
+ "kind": "simulate",
+ "seeds": [
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+  9,
+  10,
+  11,
+  12,
+  13,
+  14,
+  15,
+  16,
+  17,
+  18,
+  19,
+  20,
+  21,
+  22,
+  23,
+  24,
+  25,
+  26,
+  27,
+  28,
+  29,
+  30
+ ],
+ "variants": {
+  "central_noblackout": {
+   "world": {
+    "comm": {
+     "blackouts": false
+    }
+   },
+   "coordination": {
+    "mode": "centralized",
+    "relay_planning": false,
+    "relay_role": false
+   }
+  },
+  "central_blackout": {
+   "coordination": {
+    "mode": "centralized",
+    "relay_planning": false,
+    "relay_role": false
+   }
+  },
+  "decentralized_blackout": {
+   "coordination": {
+    "mode": "decentralized",
+    "relay_planning": false,
+    "relay_role": false
+   }
+  },
+  "hybrid_blackout": {
+   "coordination": {
+    "mode": "hybrid",
+    "relay_planning": true,
+    "relay_role": true
+   }
+  },
+  "hybrid_blackout_norelay": {
+   "coordination": {
+    "mode": "hybrid",
+    "relay_planning": false,
+    "relay_role": true
+   }
+  },
+  "hybrid_blackout_plain": {
+   "coordination": {
+    "mode": "hybrid",
+    "relay_planning": false,
+    "relay_role": false
+   }
+  }
+ },
+ "wall_s": 3084.6182328970003
+}

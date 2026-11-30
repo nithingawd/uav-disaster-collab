@@ -1,4 +1,4 @@
-"""Allocation latency (PRD 14 Phase 5 acceptance): 13 UAVs and 60 tasks.
+"""Allocation latency (PRD 4.3, 14 Phase 5 acceptance): 13 UAVs and 60 tasks.
 
 The default scenario at T+0 (30 tasks) plus 30 generated tasks. The first round builds the
 coverage sweeps and the task items (cached while the planning grid is unchanged, as in a
@@ -56,3 +56,14 @@ def test_alns_stays_within_its_budget():
     budget = eng.cfg.allocation.alns.improve_budget_ms
     print(f"\nalns: {meta['alns_ms']:.0f} ms of {budget:.0f} ms, {meta['alns_iterations']} it")
     assert float(meta["alns_ms"]) <= 1.1 * budget  # type: ignore[arg-type]
+
+
+@pytest.mark.slow
+def test_cbba_latency_13_uavs_60_tasks():
+    """Decentralized replanning latency KPI (PRD 4.3): <= 5 s for 13 UAVs."""
+    eng = _engine("energy_aware_cbba")
+    cold, meta = _round(eng)
+    warm = min(_round(eng)[0] for _ in range(3))
+    print(f"\nea-cbba: cold {cold:.2f} s, warm {warm:.2f} s, {meta['cbba_rounds']} rounds")
+    assert meta["cbba_converged"] is True
+    assert warm <= 5.0

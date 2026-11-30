@@ -66,8 +66,9 @@ class TaskBook(Protocol):
         """False once the task is completed, expired or cancelled."""
         ...
 
-    def start(self, task_id: str, uav_id: str, t: float) -> None:
-        """The UAV started working on the task (``IN_PROGRESS``)."""
+    def start(self, task_id: str, uav_id: str, t: float) -> bool:
+        """The UAV started working on the task (``IN_PROGRESS``). False if another UAV
+        already has it in progress: the agent then skips the task."""
         ...
 
     def complete(self, task_id: str, uav_id: str, t: float) -> None:
@@ -299,6 +300,26 @@ class UAVAgent:
         self.rtb = False
         self._set_mode("IDLE")
 
+    def truncate_after_current(self, t: float, reason: str) -> None:
+        """Keep only the current step (see ``truncate_after``)."""
+        self.truncate_after(self.step_idx, t, reason)
+
+    def truncate_after(self, last: int, t: float, reason: str) -> None:
+        """Keep the plan through step ``last``; release the tasks only the dropped steps
+        held (plan merge, ADR 0013 D8)."""
+        if self.plan is None or self.step_idx >= len(self.plan.steps):
+            return
+        last = max(last, self.step_idx)
+        keep = self.plan.steps[: last + 1]
+        held = {s.target_id for s in keep[self.step_idx :] if s.kind in _TASK_STEPS and s.target_id}
+        seen: set[str] = set()
+        for s in self.plan.steps[last + 1 :]:
+            if s.kind in _TASK_STEPS and s.target_id and s.target_id not in seen:
+                seen.add(s.target_id)
+                if s.target_id not in held:
+                    self.ctx.tasks.release(s.target_id, self.id, t, reason)
+        self.plan = UAVPlan(self.plan.uav_id, tuple(keep))
+
     def fail(self, t: float, cause: str) -> None:
         """The UAV is lost (failure event or depletion): stop everything."""
         if self.plan is not None:
@@ -392,8 +413,11 @@ class UAVAgent:
             assert task is not None
             self.action = task_action(task, s.kind, self.spec, self.ctx.cfg.routing.coverage)
             if self.action.airspeed is not None:
+                if not self.ctx.tasks.start(task.id, self.id, t):
+                    self._skip_task_steps(task.id)
+                    self._begin_step(t)
+                    return
                 self.airspeed = self.action.airspeed
-                self.ctx.tasks.start(task.id, self.id, t)
                 self.route_total_m = _length([self.path_pos, *self.route])
                 self.route_flown_m = 0.0
                 self.last_scan_t = t
@@ -466,8 +490,11 @@ class UAVAgent:
         s = self.step
         a = self.action
         assert s is not None and a is not None and s.target_id is not None
-        if s.kind != "DROP":
-            self.ctx.tasks.start(s.target_id, self.id, t)
+        if s.kind != "DROP" and not self.ctx.tasks.start(s.target_id, self.id, t):
+            self.action = None
+            self._skip_task_steps(s.target_id)
+            self._begin_step(t)
+            return
         self.hold_left = a.hold_s if a.hold_until is None else max(0.0, a.hold_until - t)
         self.phase = "act"
         self._set_mode(mode_for(s.kind, "act", self.rtb))

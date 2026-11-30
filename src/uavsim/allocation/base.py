@@ -124,6 +124,14 @@ def gcs_connected(snapshot: WorldSnapshot) -> frozenset[str]:
     return frozenset(out)
 
 
+def planning_reach(snapshot: WorldSnapshot) -> frozenset[str]:
+    """UAVs an allocator may plan: the snapshot's planning group if set (a coordination
+    group, ADR 0013), else the GCS-connected UAVs."""
+    if snapshot.planning_group is not None:
+        return snapshot.planning_group
+    return gcs_connected(snapshot)
+
+
 def capable(spec: UAVSpec, task: Task) -> bool:
     """Capabilities and payload capacity allow ``spec`` to do ``task``."""
     return task.required_caps <= spec.capabilities and task.payload_kg <= spec.max_payload_kg

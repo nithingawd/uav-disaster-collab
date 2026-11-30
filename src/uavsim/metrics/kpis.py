@@ -19,6 +19,10 @@ Definitions used here:
     coverage fraction, times the polygon area.
   - SAR coverage is reported alongside it.
 - **Comm connectivity** = share of each live UAV's ticks with a comm path to a station.
+
+Implicit relay tasks (made by the relay planner, Phase 6) are not mission tasks: they are
+left out of every task KPI and count, and reported as ``implicit_relays_released`` /
+``implicit_relays_completed`` (ADR 0013).
 """
 
 from dataclasses import dataclass, field
@@ -49,6 +53,7 @@ class TaskRecord:
     progress: float = 0.0
     coverage_plan: float = 1.0
     releases: int = 0
+    implicit: bool = False
 
 
 @dataclass
@@ -57,8 +62,8 @@ class TaskLedger:
 
     records: dict[str, TaskRecord] = field(default_factory=dict)
 
-    def observe(self, task: Task) -> TaskRecord:
-        """Record a released task (idempotent)."""
+    def observe(self, task: Task, implicit: bool = False) -> TaskRecord:
+        """Record a released task (idempotent). ``implicit`` marks a planner-made task."""
         rec = self.records.get(task.id)
         if rec is None:
             area = float(task.geometry.area) if task.geometry is not None else 0.0
@@ -73,6 +78,7 @@ class TaskLedger:
             )
             self.records[task.id] = rec
         rec.priority = task.priority
+        rec.implicit = rec.implicit or implicit
         return rec
 
 
@@ -82,8 +88,9 @@ def _mean(xs: list[float]) -> float | None:
 
 def task_kpis(ledger: TaskLedger) -> dict[str, Any]:
     """Task-based KPIs (PWC, response time, deadlines, coverage) and counts."""
-    live = [r for r in ledger.records.values() if not r.cancelled]
+    live = [r for r in ledger.records.values() if not r.cancelled and not r.implicit]
     done = [r for r in live if r.complete_t is not None]
+    relays = [r for r in ledger.records.values() if r.implicit and not r.cancelled]
     total_p = sum(r.priority for r in live)
     pwc = sum(r.priority for r in done) / total_p if total_p else None
     crit = [r for r in live if r.priority == 5]
@@ -114,16 +121,20 @@ def task_kpis(ledger: TaskLedger) -> dict[str, Any]:
         "sar_coverage": coverage(str(TaskType.SAR)),
         "tasks_released": len(live),
         "tasks_completed": len(done),
-        "tasks_cancelled": sum(1 for r in ledger.records.values() if r.cancelled),
+        "tasks_cancelled": sum(
+            1 for r in ledger.records.values() if r.cancelled and not r.implicit
+        ),
         "tasks_expired": sum(1 for r in live if r.expired),
         "task_releases": sum(r.releases for r in live),
         "by_type": dict(sorted(by_type.items())),
+        "implicit_relays_released": len(relays),
+        "implicit_relays_completed": sum(1 for r in relays if r.complete_t is not None),
     }
 
 
 def pwc_now(ledger: TaskLedger) -> float:
     """Current PWC (0 when nothing has been released)."""
-    live = [r for r in ledger.records.values() if not r.cancelled]
+    live = [r for r in ledger.records.values() if not r.cancelled and not r.implicit]
     total = sum(r.priority for r in live)
     return sum(r.priority for r in live if r.complete_t is not None) / total if total else 0.0
 

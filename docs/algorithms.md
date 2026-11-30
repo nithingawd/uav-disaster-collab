@@ -711,3 +711,130 @@ chain, with a tolerance of `energy_tol_frac` (1%) of capacity.
 - Paired two-sided Wilcoxon signed-rank (`scipy.stats.wilcoxon`, zero differences
   dropped) against the baseline.
 - Holm step-down correction over the metrics of each variant.
+- Ratio of means paired by seed (`ratio_ci`, Phase 6): `mean(a) / mean(b)`, with a
+  percentile bootstrap that resamples seeds together.
+
+## 7. Decentralized collaboration (Phase 6, `src/uavsim/allocation/cbba.py`, `ea_cbba.py`, `coordination/`)
+
+Design decisions: ADR 0013.
+
+### 7.1 CBBA (`allocation/cbba.py`, PRD 10.6; Choi, Brunet & How, 2009)
+
+The core does not depend on the world. Scores come from a `Scorer`:
+`best_insertion(agent, path, task) -> (c, position) | None`.
+
+```
+run_cbba(agents, tasks, scorer, graph):
+    nodes = agents (bidders) + other graph nodes (passive: GCS, busy UAVs)
+    repeat for r = 1..max_rounds:
+        for each bidder i (id order):                      # bundle phase
+            while |b_i| < L:
+                for each task j not in b_i: (c_ij, n_j) = scorer.best_insertion(i, p_i, j)
+                    bid_j = min(c_ij, y_i[b_i[-1]]) if warping else c_ij
+                    biddable if bid_j > 0 and (bid_j, i) beats (y_i[j], z_i[j])
+                J = argmax c_ij over biddable (ties: smaller task id)
+                append J to b_i, insert at n_J in p_i, y_i[J] = bid_J, z_i[J] = i
+        every node sends (y, z, s) to each neighbour         # consensus
+        for each delivered message (k -> i): Table 1 update/reset/leave per task,
+            then merge timestamps (s_i[k] = sent round; s_i[m] = max)
+            release the first task of b_i that i no longer wins and everything after it
+        if no node's (bundle, y, z) changed for `streak` rounds: converged
+    safety pass: a task still in two paths stays with its best bidder only
+```
+
+- "Beats" means a higher bid, with ties going to the lower agent id. Bids never use
+  wall-clock time, so a run is deterministic for a given seed.
+- Table 1 is implemented row by row (`update`). Its tests, one per sender/receiver
+  belief pair, are in `tests/unit/allocation/test_cbba_rules.py`.
+- `streak = D · delay · (1 + ceil(ln 1e-4 / ln p_max))`: the PRD's "no change for D
+  rounds", lengthened against message loss.
+- `agreed`: every node holds the same winner table, and each raw bundle matches it. The
+  property tests (1,000 random connected graphs with lossy links, for both the DMG and
+  the warped non-DMG scorer) assert `converged`, `agreed` and no safety-pass fixes.
+
+**Allocator.** `CBBAAllocator` runs the core over the available UAVs of a planning group.
+The consensus graph is the comm graph over the group, with stations contracted into the
+GCS node (`consensus_graph`). `RouteScorer` scores with the Phase 5 `RouteKit`:
+
+```
+S_i(p) = RouteEvaluator value of UAV i's route for path p      (PRD 8.3 terms)
+c_ij   = S_i(p ⊕_best j) − S_i(p)   over energy-feasible positions only
+         (energy_aware_cbba: + charging-stop insertion via RouteKit.options)
+```
+
+The routes it picks go through the shared exact build and fallback of `RouteAllocator`.
+Plan meta carries `cbba_rounds`, `cbba_converged`, `cbba_agreed`, `cbba_messages`,
+`cbba_dropped`, `cbba_bytes`, `cbba_resolutions`, `cbba_sim_time_s` and
+`cbba_station_conflicts`.
+
+### 7.2 Energy-aware CBBA (`allocation/ea_cbba.py`)
+
+- **Charging stops** in the bundle score: a task that fits only with a stop gets a bid
+  that includes the stop's time, energy and queueing.
+- **Bid warping**: bids are non-increasing along a bundle. Energy terms are non-DMG (a
+  stop that is already planned makes later tasks cheaper), and warping restores
+  convergence.
+- **Station-reservation consensus**: each agent sends its path's stops
+  `(station, start, end, stamp)` together with every stop it has learned of.
+
+```
+on receive:
+    merge newer stop lists per owner
+    conflict(r) if, during r, the overlapping prior stops (earlier stamp, then lower id)
+                at r's station already fill its slots
+    on conflict: book the prior stops in the planning table (tentative, "cbba:<owner>")
+                 re-plan the path (the charging stop moves later or elsewhere)
+                 still conflicting or infeasible -> release bundle from the first task
+                                                    after the stop
+```
+
+### 7.3 Coordination modes (`coordination/modes.py`, PRD 9.7)
+
+Every tick, the comm graph splits the fleet into the **GCS group** (a path to any
+station) and **isolated groups** (the other components).
+
+| mode | GCS group | isolated groups | disconnected UAV |
+|---|---|---|---|
+| `centralized` | `allocation.algorithm` | not planned | lost-link return after 30 s |
+| `decentralized` | `decentralized_algorithm` | `decentralized_algorithm` | keeps working |
+| `hybrid` | `allocation.algorithm` | `decentralized_algorithm` | keeps working |
+
+- **Hybrid task partition:** while some isolated group has a member inside an active
+  blackout, a PENDING task inside a blackout goes to those dark groups and any other
+  PENDING task to the GCS group. Groups isolated by range alone get no PENDING tasks.
+  With no dark group, the GCS group sees everything.
+- Each group is planned on its own snapshot, and its plans are dispatched to its members.
+- A task claimed by two groups is executed once. `TaskBook.start` refuses a task another
+  UAV has in progress, and the refused UAV skips it.
+
+### 7.4 Plan merge (`coordination/merge.py`)
+
+When UAVs rejoin the GCS group (hybrid only), and only for plans an isolated group made
+(never a safety reflex):
+- a rejoining UAV that is working on a task or charging keeps that step, and the rest is
+  cut; a delivery in hand is kept through its DROP;
+- a rejoining UAV that is only travelling drops its plan;
+- the dropped tasks go back to PENDING for the next central allocation;
+- a task in progress keeps its UAV.
+
+### 7.5 Relay planning (`coordination/relay_planner.py`, PRD 10.8)
+
+```
+plan_relays(t):
+    samples = predicted positions along the dispatched plans, t .. t + 600 s, every 30 s
+    for each sample: comm graph at those positions (blackouts active at that time)
+    tracks = isolated components followed across samples while members overlap
+    for each track lasting >= 120 s (ongoing at the horizon in a blackout: until its end):
+        anchor = nearest live, non-dark station or GCS-connected UAV to the centroid
+        p* = argmin over 50 points on centroid -> anchor of max(d(p, c), d(p, anchor))
+             s.t. a member within min(relay range, member range),
+                  anchor within gcs_range (station; p* not dark) or the UAV link range,
+                  p* clear of buildings, hazards and NFZs
+        RELAY tasks IREL-NNN at p*, window split into <= 900 s shifts,
+        first shift no earlier than the nearest relay UAV can arrive
+    (de-duplicated within 500 m; at most one open relay position per relay UAV)
+```
+
+Implicit relays are left out of every task KPI and counted on their own.
+`coordination.relay_role` keeps the `comm_relay` UAVs for RELAY tasks only, so a relay
+UAV is free when a relay is needed (busy plans are never changed, ADR 0010 Q2).

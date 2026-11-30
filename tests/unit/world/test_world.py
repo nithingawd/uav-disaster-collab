@@ -181,3 +181,19 @@ def test_snapshot_is_isolated(cfg_with: Callable[..., Config]) -> None:
 def test_snapshot_hides_future_tasks(cfg_with: Callable[..., Config]) -> None:
     s = _world(cfg_with).snapshot()
     assert "DEL-01" not in s.tasks
+
+
+def test_blackouts_disabled_ignores_event(cfg_with: Callable[..., Config]) -> None:
+    cfg = cfg_with(42)
+    off = cfg.model_copy(
+        update={
+            "world": cfg.world.model_copy(
+                update={"comm": cfg.world.comm.model_copy(update={"blackouts": False})}
+            )
+        }
+    )
+    payload = {"polygon": [[0, 0], [10000, 0], [10000, 10000], [0, 10000]], "duration_s": 600}
+    for c, expect_edge in ((cfg, False), (off, True)):
+        w = World.from_config(c)
+        w.apply(Event(0.0, EventType.COMM_BLACKOUT, payload))
+        assert w.comm_graph.has_edge("SCOUT-01", "B1") is expect_edge

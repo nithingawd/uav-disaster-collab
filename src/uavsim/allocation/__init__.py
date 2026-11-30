@@ -2,6 +2,8 @@
 
 from uavsim.allocation import alns as _alns  # noqa: F401  (alns)
 from uavsim.allocation import auction as _auction  # noqa: F401  (sequential_auction)
+from uavsim.allocation import cbba as _cbba  # noqa: F401  (cbba)
+from uavsim.allocation import ea_cbba as _ea_cbba  # noqa: F401  (energy_aware_cbba)
 from uavsim.allocation import greedy as _greedy  # noqa: F401  (registers greedy_nearest)
 from uavsim.allocation import hungarian as _hungarian  # noqa: F401  (hungarian_rolling)
 from uavsim.allocation import insertion as _insertion  # noqa: F401  (energy_aware_insertion)

@@ -8,6 +8,9 @@ seeds: { start: 101, count: 5 }
 processes: 8
 baseline: greedy_reactive
 metrics: { pwc: higher, energy_per_task_wh: lower }
+# Phase 6 (ADR 0013): Phase 5 ran before coordination modes existed; pin the old behaviour.
+overrides:
+  coordination: { mode: centralized, relay_planning: false, relay_role: false }
 variants:
   greedy_reactive:
     allocation: { algorithm: greedy_nearest }

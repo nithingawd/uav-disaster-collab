@@ -37,9 +37,9 @@ from uavsim.allocation.base import (
     TaskAllocator,
     available_uavs,
     capable,
-    gcs_connected,
     idle_charge_plan,
     open_tasks,
+    planning_reach,
     register_allocator,
 )
 from uavsim.allocation.insertion import ItemCache, RouteKit
@@ -77,7 +77,7 @@ class GreedyNearest(TaskAllocator):
         kit = RouteKit(self.ctx, snapshot, oracle, energy, prev_plan, self._coverage, self._items)
         builder = kit.builder
         prev: dict[str, UAVPlan] = dict(prev_plan.uav_plans) if prev_plan is not None else {}
-        connected = gcs_connected(snapshot)
+        connected = planning_reach(snapshot)
         avail = available_uavs(snapshot, prev_plan, connected)
         pending = open_tasks(snapshot)
         claimed: set[str] = set()

@@ -1,0 +1,32 @@
+# Phase 6 acceptance (PRD 14 Phase 6; ADR 0013): with full connectivity, EnergyAwareCBBA
+# achieves >= 90 % of the PWC of centralized EnergyAwareInsertion (ratio ea_cbba_vs_eai).
+# Full connectivity: blackouts ignored and a 20 km GCS range, so every UAV links to the
+# ground station and the fleet is one group. Same objective (eai_w1 weights) for all.
+# Run: uv run uavsim experiment --config configs/experiments/phase6_full_connectivity.yaml
+name: phase6_full_connectivity
+kind: simulate
+base_config: configs/default.yaml
+seeds: { start: 1, count: 30 }
+processes: 8
+overrides:
+  scenario: scenarios/comm_blackout.yaml
+  world: { comm: { blackouts: false, gcs_range_m: 20000 } }
+  allocation:
+    max_route_tasks: 1
+    priority_weight_base: 1.25
+    objective_weights: { alpha_energy: 0.003, gamma_late: 0.0, discount_half_life_s: 600 }
+  energy: { policy: queue_aware }
+  coordination: { relay_planning: false, relay_role: false }
+baseline: eai_central
+metrics: { pwc: higher, energy_per_task_wh: lower, critical_response_time_s: lower }
+ratios:
+  ea_cbba_vs_eai: [ea_cbba_decentralized, eai_central, pwc]
+  cbba_vs_eai: [cbba_decentralized, eai_central, pwc]
+variants:
+  eai_central:
+    allocation: { algorithm: energy_aware_insertion }
+    coordination: { mode: centralized }
+  ea_cbba_decentralized:
+    coordination: { mode: decentralized, decentralized_algorithm: energy_aware_cbba }
+  cbba_decentralized:
+    coordination: { mode: decentralized, decentralized_algorithm: cbba }

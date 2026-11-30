@@ -194,3 +194,17 @@ def test_relay_duration_and_window() -> None:
     assert t.duration_est == 2400
     assert t.time_window == (300, 2700)
     assert t.soft_deadline == 2700
+
+
+def test_comm_blackout_scenario_loads(default_cfg: Config) -> None:
+    from shapely.geometry import Polygon
+
+    sc = load_scenario(REPO_ROOT / "scenarios" / "comm_blackout.yaml")
+    check_scenario(sc, default_cfg, _uav_ids(default_cfg))
+    outs = [e for e in sc.events if e.type == EventType.COMM_BLACKOUT]
+    assert len(outs) == 1
+    area = Polygon(outs[0].payload["polygon"]).area
+    assert area == pytest.approx(0.5 * 10000 * 10000)
+    assert (outs[0].t, outs[0].payload["duration_s"]) == (900, 2700)
+    default = load_scenario(SCENARIO)
+    assert [t.id for t in sc.tasks] == [t.id for t in default.tasks]

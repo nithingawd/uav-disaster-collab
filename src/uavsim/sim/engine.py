@@ -25,10 +25,12 @@ Agents are always visited in id order, and every random draw comes from a named 
 the world's RNG factory. The same config and seed therefore give the same run.
 """
 
+import dataclasses
 import math
 import time
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from types import MappingProxyType
 from typing import Any
 
 import networkx as nx
@@ -50,11 +52,20 @@ from uavsim.agents.uav_agent import (
     agents_by_id,
     plan_task_ids,
 )
-from uavsim.allocation.base import AllocationContext, TaskAllocator, make_allocator
+from uavsim.allocation.base import (
+    AllocationContext,
+    HazardAwareLegs,
+    TaskAllocator,
+    make_allocator,
+)
 from uavsim.allocation.validator import validate_plan
+from uavsim.coordination.merge import AgentView, merge_plans
+from uavsim.coordination.modes import PlanningGroup, make_coordination
+from uavsim.coordination.relay_planner import plan_relays
 from uavsim.core.config import Config, fleet_uav_ids
 from uavsim.core.geometry import buffer_polygon, point_in_polygon, segment_intersects_prism
 from uavsim.core.types import (
+    Capability,
     Event,
     EventType,
     Plan,
@@ -63,6 +74,7 @@ from uavsim.core.types import (
     TaskStatus,
     TaskType,
     UAVPlan,
+    UAVState,
     Vec3,
 )
 from uavsim.cost.oracle import CostOracle
@@ -76,7 +88,7 @@ from uavsim.routing.base import make_planner
 from uavsim.routing.grid import VoxelGrid, hazard_key, nfz_in_window
 from uavsim.routing.navigator import Navigator
 from uavsim.world.hazards import HazardManager
-from uavsim.world.world import World
+from uavsim.world.world import World, WorldSnapshot
 
 _CLOSED = (TaskStatus.COMPLETED, TaskStatus.EXPIRED, TaskStatus.FAILED)
 
@@ -89,6 +101,7 @@ class TaskBook:
         self.ledger = ledger
         self.emit = emit
         self.owner: dict[str, str] = {}
+        self.duplicates = 0
 
     def get(self, task_id: str) -> Task | None:
         """The world's task object."""
@@ -104,8 +117,14 @@ class TaskBook:
         )
 
     def assign(self, task_id: str, uav_id: str) -> None:
-        """A plan containing the task was dispatched to ``uav_id``."""
+        """A plan containing the task was dispatched to ``uav_id``.
+
+        A task another UAV already has in progress keeps its owner (two coordination
+        groups can claim the same task; only one executes it, ADR 0013 D7).
+        """
         task = self.world.tasks[task_id]
+        if task.status == TaskStatus.IN_PROGRESS and self.owner.get(task_id, uav_id) != uav_id:
+            return
         if task.status == TaskStatus.PENDING:
             task.status = TaskStatus.ASSIGNED
         if task.status in (TaskStatus.ASSIGNED, TaskStatus.IN_PROGRESS):
@@ -113,11 +132,16 @@ class TaskBook:
             self.ledger.observe(task).uav = uav_id
             self.ledger.records[task_id].status = str(task.status)
 
-    def start(self, task_id: str, uav_id: str, t: float) -> None:
-        """First action on the task began."""
+    def start(self, task_id: str, uav_id: str, t: float) -> bool:
+        """First action on the task began. Returns False (and changes nothing) if another
+        UAV already has the task in progress: the execution guard (ADR 0013 D7)."""
         task = self.world.tasks[task_id]
         if task.status in _CLOSED:
-            return
+            return True
+        if task.status == TaskStatus.IN_PROGRESS and self.owner.get(task_id, uav_id) != uav_id:
+            self.duplicates += 1
+            self.emit(t, "TASK_DUPLICATE", {"task": task_id, "uav": uav_id})
+            return False
         task.status = TaskStatus.IN_PROGRESS
         self.owner[task_id] = uav_id
         rec = self.ledger.observe(task)
@@ -126,6 +150,7 @@ class TaskBook:
         if rec.start_t is None:
             rec.start_t = t
             self.emit(t, "TASK_START", {"task": task_id, "uav": uav_id})
+        return True
 
     def complete(self, task_id: str, uav_id: str, t: float) -> None:
         """The task is done."""
@@ -269,6 +294,19 @@ class SimEngine:
             if isinstance(allocator, TaskAllocator)
             else make_allocator(allocator, AllocationContext(cfg, self.navigator))
         )
+        self._allocators: dict[str, TaskAllocator] = {cfg.allocation.algorithm: self.allocator}
+        self.coord = make_coordination(cfg.coordination.mode, cfg)
+        self._groups: list[PlanningGroup] = []
+        self._kind: dict[str, str] = {}
+        self._mode_switches = 0
+        self._merges = 0
+        self._plan_source: dict[str, str] = {}
+        self._relay_t = -math.inf
+        self._relay_next = 1
+        self._implicit_relays = 0
+        self._group_allocs = {"gcs": 0, "isolated": 0}
+        self._group_lat = {"gcs": 0.0, "isolated": 0.0}
+        self._cbba_meta: list[Mapping[str, Any]] = []
         self.ledger = TaskLedger()
         self.tasks = TaskBook(world, self.ledger, self._emit)
         self.trigger = ReplanTrigger(cfg.replanning.batch_interval_s)
@@ -341,8 +379,9 @@ class SimEngine:
         self._refresh_grid(t)
         connected = self._connected()
         self._last_connected = connected
+        grouped = self._update_groups(t)
         for a in self._order:
-            lost_link(a, a.id in connected, self.rctx, t)
+            lost_link(a, a.id in grouped, self.rctx, t)
         if t - self._last_reflex >= self.cfg.agents.reflex_period_s - 1e-9:
             self._last_reflex = t
             for a in self._order:
@@ -351,9 +390,10 @@ class SimEngine:
             self._reserve_checks(t)
         avoid_collisions(self._order, self.rctx, t)
         self._step_start_checks(t)
-        any_avail = any(a.interruptible() and a.id in connected for a in self._order)
+        self._plan_relays(t)
+        any_avail = any(a.interruptible() and a.id in grouped for a in self._order)
         if self.trigger.should_replan(t, any_avail):
-            self._allocate(t, connected)
+            self._allocate(t)
 
         starts = {a.id: a.uav.pos for a in self._order}
         for a in self._order:
@@ -636,15 +676,171 @@ class SimEngine:
             objective_value=0.0,
         )
 
-    def _allocate(self, t: float, connected: frozenset[str]) -> None:
-        snap = self.world.snapshot({a.id: a.progress for a in self._order})
-        prev = self.current_plan()
-        t0 = time.perf_counter()
-        plan = self.allocator.allocate(snap, prev, self.oracle, self.energy)
-        lat = time.perf_counter() - t0
-        self.rec.latency(lat)
+    def _dark(self, p: Vec3) -> bool:
+        return self.world.comm.in_blackout(p.x, p.y, p.z, self.world.t)
+
+    def _update_groups(self, t: float) -> frozenset[str]:
+        """Recompute the planning groups; return every UAV in one.
+
+        Outside centralized mode, a UAV moving between the GCS group and an isolated group
+        is a mode switch: it is counted and triggers a replan.
+        """
+        w = self.world
+        pos = {a.id: a.uav.pos for a in self._order if a.alive}
+        self._groups = self.coord.groups(w.comm_graph, w.visible_tasks(), self._dark, pos)
+        kind: dict[str, str] = {}
+        for g in self._groups:
+            for uid in g.uav_ids:
+                kind[uid] = "gcs" if g.gcs else "isolated"
+        if self.coord.name != "centralized":
+            moved = sorted(
+                uid for uid in kind if uid in self._kind and self._kind[uid] != kind[uid]
+            )
+            if moved:
+                self._mode_switches += 1
+                self.trigger.dirty = True
+                self._emit(t, "MODE_SWITCH", {"uavs": moved})
+                back = [u for u in moved if kind[u] == "gcs"]
+                if back and self.coord.name == "hybrid":
+                    self._merge(t, back, kind)
+        self._kind = kind
+        return frozenset(kind)
+
+    @staticmethod
+    def _reflex_plan(a: UAVAgent) -> bool:
+        """The agent is flying a safety reflex (RTB, LAND or ESCAPE)."""
+        if a.rtb:
+            return True
+        return a.plan is not None and any(s.target_id in _REFLEX_TARGETS for s in a.plan.steps)
+
+    def _view(self, a: UAVAgent) -> AgentView:
+        s = a.step
+        working = None
+        tid = a.current_task_id()
+        if s is not None and s.kind in ("DO_TASK", "PICKUP", "DROP") and tid is not None:
+            task = self.world.tasks.get(tid)
+            if (
+                task is not None
+                and task.status == TaskStatus.IN_PROGRESS
+                and self.tasks.owner.get(tid) == a.id
+            ):
+                working = tid
+        charging = s is not None and s.kind in ("CHARGE", "SWAP") and a.station_id is not None
+        return AgentView(a.id, a.plan, a.step_idx, working, charging)
+
+    def _merge(self, t: float, back: list[str], kind: Mapping[str, str]) -> None:
+        """UAVs rejoined the GCS group: keep work under way, release the rest (D8)."""
+        # Only plans an isolated group made are merged: a plan the GCS dispatched stays,
+        # and a reflex plan (emergency return, landing, hazard escape) is never touched.
+        rejoin = [
+            self._view(self.agents[u])
+            for u in back
+            if self.agents[u].alive
+            and self._plan_source.get(u) == "isolated"
+            and not self._reflex_plan(self.agents[u])
+        ]
+        others = [
+            self._view(a)
+            for a in self._order
+            if a.alive and a.id not in back and kind.get(a.id) == "gcs"
+        ]
+        d = merge_plans(rejoin, others)
+        for uid in sorted(d.truncate | d.abort):
+            a = self.agents[uid]
+            action = "truncate" if uid in d.truncate else "abort"
+            if action == "truncate":
+                a.truncate_after(d.keep_through[uid], t, "merge")
+            else:
+                a.abort_plan(t, "merge")
+            self._merges += 1
+            self._emit(
+                t,
+                "PLAN_MERGE",
+                {"uav": uid, "action": action, "released": sorted(d.release.get(uid, ()))},
+            )
+        for tid, win in sorted(d.contested.items()):
+            self._emit(t, "TASK_CONTESTED", {"task": tid, "keeps": win})
+        if d.truncate or d.abort:
+            self._rebook(t)
+
+    def _plan_relays(self, t: float) -> None:
+        """Add implicit RELAY tasks for predicted disconnections (PRD 10.8), at most every
+        ``coordination.relay_period_s``. The GCS plans them, so not in decentralized mode."""
+        co = self.cfg.coordination
+        if not co.relay_planning or self.coord.name == "decentralized":
+            return
+        if t - self._relay_t < co.relay_period_s - 1e-9:
+            return
+        self._relay_t = t
+        w = self.world
+        live = [a for a in self._order if a.alive]
+        uavs = {a.id: a.uav for a in live}
+        plans = {
+            a.id: UAVPlan(a.id, a.plan.steps[a.step_idx :]) for a in live if a.plan is not None
+        }
+        buf = self.cfg.routing.hazard_buffer_m
+
+        def free(p: Vec3) -> bool:
+            return not w.map.is_occupied(p) and not w.hazards.is_blocked(p, buf)
+
+        legs = self.energy.for_planning().with_leg_cost(HazardAwareLegs(self.oracle))
+
+        def travel_s(u: UAVState, p: Vec3) -> float:
+            leg = legs.leg_cost(u.spec, u.payload_kg, u.pos, p, t)
+            return leg.time_s if leg.feasible else math.inf
+
+        stations = list(w.stations.values())
+        new = plan_relays(
+            t, uavs, plans, w.comm, stations, self.cfg, w.tasks, self._relay_next, free, travel_s
+        )
+        for task in new:
+            w.add_task(task)
+            self.ledger.observe(task, implicit=True)
+            self._implicit_relays += 1
+            self._emit(
+                t,
+                "RELAY_PLANNED",
+                {
+                    "task": task.id,
+                    "pos": list(task.location),
+                    "window": list(task.time_window or ()),
+                },
+            )
+        if new:
+            self._relay_next += len(new)
+            self.trigger.dirty = True
+
+    def _allocator_for(self, name: str) -> TaskAllocator:
+        alloc = self._allocators.get(name)
+        if alloc is None:
+            alloc = make_allocator(name, AllocationContext(self.cfg, self.navigator))
+            self._allocators[name] = alloc
+        return alloc
+
+    def _allocate(self, t: float) -> None:
+        """One allocation per planning group (ADR 0013 D5)."""
         self._allocations += 1
         self.trigger.done(t)
+        progress = {a.id: a.progress for a in self._order}
+        total = 0.0
+        for g in self._groups:
+            snap = self.world.snapshot(progress, planning_group=g.uav_ids, task_ids=g.task_ids)
+            if self.cfg.coordination.relay_role:
+                snap = _relay_role_view(snap)
+            total += self._allocate_group(t, g, snap)
+        self.rec.latency(total)
+
+    def _allocate_group(self, t: float, g: PlanningGroup, snap: WorldSnapshot) -> float:
+        """Allocate and dispatch one group's plan; return the allocation's wall time."""
+        prev = self.current_plan()
+        t0 = time.perf_counter()
+        plan = self._allocator_for(g.algorithm).allocate(snap, prev, self.oracle, self.energy)
+        lat = time.perf_counter() - t0
+        kind = "gcs" if g.gcs else "isolated"
+        self._group_allocs[kind] += 1
+        self._group_lat[kind] = max(self._group_lat[kind], lat)
+        if "cbba_rounds" in plan.meta:
+            self._cbba_meta.append(plan.meta)
         changed = [
             uid for uid, up in sorted(plan.uav_plans.items()) if up is not prev.uav_plans.get(uid)
         ]
@@ -671,14 +867,19 @@ class SimEngine:
                 "replanned": changed,
                 "unassigned": sorted(plan.unassigned_task_ids),
                 "objective_value": plan.objective_value,
+                "mode": self.coord.name,
+                "group": sorted(g.uav_ids),
+                "gcs": g.gcs,
             }
         )
         for uid in changed:
             a = self.agents[uid]
-            if not a.alive or uid not in connected:
+            if not a.alive or uid not in g.uav_ids:
                 continue
             up = plan.uav_plans[uid]
             self._dispatch(a, up, t, plan.algorithm)
+            self._plan_source[uid] = kind
+        return lat
 
     def _dispatch(self, a: UAVAgent, up: UAVPlan, t: float, algorithm: str) -> None:
         a.dispatch(up, t)
@@ -835,9 +1036,27 @@ class SimEngine:
             }
             for a in self._order
         }
-        timing = {"wall_s": self._wall_s, "sim_s": self.world.t}
+        timing = {
+            "wall_s": self._wall_s,
+            "sim_s": self.world.t,
+            # wall-clock maxima of one group's allocation (PRD 4.3 latency KPIs)
+            "gcs_latency_max_s": self._group_lat["gcs"],
+            "decentralized_latency_max_s": self._group_lat["isolated"],
+        }
+        coordination = {
+            "mode": self.coord.name,
+            "gcs_allocations": self._group_allocs["gcs"],
+            "decentralized_allocations": self._group_allocs["isolated"],
+            "mode_switches": self._mode_switches,
+            "merges": self._merges,
+            "implicit_relays": self._implicit_relays,
+            "implicit_relays_completed": tk["implicit_relays_completed"],
+            "duplicate_starts_blocked": self.tasks.duplicates,
+        }
         return {
             "kpis": kpis,
+            "coordination": coordination,
+            "cbba": _cbba_summary(self._cbba_meta),
             "kpi_extras": extra,
             "counts": counts,
             "per_uav": per_uav,
@@ -847,6 +1066,41 @@ class SimEngine:
 
 
 _REFLEX_TARGETS = frozenset({"LAND", "ESCAPE"})
+
+
+def _relay_role_view(snap: WorldSnapshot) -> WorldSnapshot:
+    """``snap`` with every relay-capable UAV planned as a relay only: its planning
+    capabilities are cut to ``comm_relay`` (``coordination.relay_role``; the energy model
+    does not read capabilities)."""
+    relay = Capability.COMM_RELAY
+    uavs = {
+        uid: dataclasses.replace(
+            u, spec=dataclasses.replace(u.spec, capabilities=frozenset({relay}))
+        )
+        if relay in u.spec.capabilities
+        else u
+        for uid, u in snap.uavs.items()
+    }
+    return dataclasses.replace(snap, uavs=MappingProxyType(uavs))
+
+
+def _cbba_summary(metas: list[Mapping[str, Any]]) -> dict[str, Any]:
+    """Convergence and message metrics over every CBBA allocation of a run."""
+    if not metas:
+        return {"allocations": 0}
+    rounds = [int(m["cbba_rounds"]) for m in metas]
+    return {
+        "allocations": len(metas),
+        "rounds_mean": sum(rounds) / len(rounds),
+        "rounds_max": max(rounds),
+        "messages": sum(int(m["cbba_messages"]) for m in metas),
+        "dropped": sum(int(m["cbba_dropped"]) for m in metas),
+        "bytes": sum(int(m["cbba_bytes"]) for m in metas),
+        "converged_frac": sum(1 for m in metas if m["cbba_converged"]) / len(metas),
+        "resolutions": sum(int(m["cbba_resolutions"]) for m in metas),
+        "station_conflicts": sum(int(m.get("cbba_station_conflicts", 0)) for m in metas),
+        "sim_time_s_mean": sum(float(m["cbba_sim_time_s"]) for m in metas) / len(metas),
+    }
 
 
 class HazardCheck:

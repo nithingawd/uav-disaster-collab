@@ -1,0 +1,45 @@
+# Phase 6 acceptance (PRD 14 Phase 6, 9.7; ADR 0013): coordination under a 50 % area
+# communication blackout (scenarios/comm_blackout.yaml: northern half, T+15 to T+60 min).
+# Gates:
+#   - hybrid PWC >= 80 % of the no-blackout centralized PWC (ratio hybrid_vs_central),
+#     with zero depletion events;
+#   - relay planning raises comm connectivity: hybrid_blackout vs hybrid_blackout_norelay
+#     (both with the relay role, so only implicit relays differ), paired Wilcoxon (Holm).
+# Every variant uses the Phase 5 acceptance objective (eai_w1 weights) and queue-aware
+# charging, so centralized and CBBA plans optimise the same objective.
+# Run: uv run uavsim experiment --config configs/experiments/phase6_comm_blackout.yaml
+name: phase6_comm_blackout
+kind: simulate
+base_config: configs/default.yaml
+seeds: { start: 1, count: 30 }
+processes: 8
+overrides:
+  scenario: scenarios/comm_blackout.yaml
+  allocation:
+    algorithm: energy_aware_insertion
+    max_route_tasks: 1
+    priority_weight_base: 1.25
+    objective_weights: { alpha_energy: 0.003, gamma_late: 0.0, discount_half_life_s: 600 }
+  energy: { policy: queue_aware }
+  coordination: { decentralized_algorithm: energy_aware_cbba }
+baseline: hybrid_blackout_norelay
+metrics: { comm_connectivity: higher, pwc: higher, battery_depletion_events: lower }
+ratios:
+  hybrid_vs_central: [hybrid_blackout, central_noblackout, pwc]
+  hybrid_plain_vs_central: [hybrid_blackout_plain, central_noblackout, pwc]
+  decentralized_vs_central: [decentralized_blackout, central_noblackout, pwc]
+  central_blackout_vs_central: [central_blackout, central_noblackout, pwc]
+variants:
+  central_noblackout:          # the reference: Phase 5 behaviour, no blackout
+    world: { comm: { blackouts: false } }
+    coordination: { mode: centralized, relay_planning: false, relay_role: false }
+  central_blackout:            # disconnected UAVs fall back to the lost-link return
+    coordination: { mode: centralized, relay_planning: false, relay_role: false }
+  decentralized_blackout:      # EA-CBBA in every group (GCS as a consensus relay)
+    coordination: { mode: decentralized, relay_planning: false, relay_role: false }
+  hybrid_blackout:             # the Phase 6 system: hybrid + relay planning + relay role
+    coordination: { mode: hybrid, relay_planning: true, relay_role: true }
+  hybrid_blackout_norelay:     # same, without implicit relays
+    coordination: { mode: hybrid, relay_planning: false, relay_role: true }
+  hybrid_blackout_plain:       # hybrid without any relay feature
+    coordination: { mode: hybrid, relay_planning: false, relay_role: false }

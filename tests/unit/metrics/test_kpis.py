@@ -71,3 +71,44 @@ def test_reserve_violations_count_entries_and_connectivity():
     assert rec.reserve_violations == 2
     rec.record_tick(1.0, 1.0, {"A": Vec3(0, 0, 0)}, [_s("A", Vec3(0, 0, 0))], [], [], 0.0)
     assert rec.connectivity() == {"A": 1.0}
+
+
+def test_implicit_relays_excluded_from_task_kpis():
+    """Planner-made relay tasks (Phase 6) are not mission tasks: they never enter PWC,
+    deadlines or task counts, and are reported on their own (review finding C1)."""
+    led = TaskLedger()
+    led.records = {
+        "A": _rec("A", 5, start=30, done=90),
+        "C": _rec("C", 2),
+        "IREL-001": _rec("IREL-001", 4, kind="RELAY"),
+        "IREL-002": _rec("IREL-002", 4, start=10, done=50, kind="RELAY"),
+    }
+    led.records["IREL-001"].implicit = True
+    led.records["IREL-002"].implicit = True
+    k = task_kpis(led)
+    assert k["pwc"] == pytest.approx(5 / 7)
+    assert k["deadline_satisfaction_rate"] == pytest.approx(1 / 2)
+    assert k["tasks_released"] == 2 and k["tasks_completed"] == 1
+    assert (k["implicit_relays_released"], k["implicit_relays_completed"]) == (2, 1)
+    assert pwc_now(led) == pytest.approx(5 / 7)
+
+
+def test_ledger_observe_marks_implicit():
+    from uavsim.core.types import Capability, Task, TaskType
+
+    t = Task(
+        "IREL-001",
+        TaskType.RELAY,
+        4,
+        Vec3(0, 0, 120),
+        None,
+        frozenset({Capability.COMM_RELAY}),
+        0.0,
+        900.0,
+        None,
+        900.0,
+        time_window=(0.0, 900.0),
+    )
+    led = TaskLedger()
+    assert led.observe(t, implicit=True).implicit
+    assert led.observe(t).implicit  # stays implicit on later observations

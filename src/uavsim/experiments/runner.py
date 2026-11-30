@@ -4,10 +4,13 @@ An experiment file (``configs/experiments/*.yaml``) has:
 
 - ``name``, ``kind`` (``simulate`` or ``gap``), ``base_config`` (a run config);
 - ``seeds``: a list, or ``{start, count}``;
+- ``overrides`` (optional): deep-merged into the base config for every variant;
 - ``variants``: name -> overrides deep-merged into the base config;
 - ``simulate`` only: ``baseline`` (a variant name) and ``metrics`` (KPI -> ``higher`` or
   ``lower`` is better);
 - ``gap`` only: ``instances`` (count), ``exact`` (the variant used as the optimum);
+- ``ratios`` (optional, ``simulate``): name -> ``[numerator, denominator, metric]``; the
+  report gives ``mean(numerator) / mean(denominator)`` with a paired bootstrap CI;
 - ``processes`` (default 8).
 
 ``simulate`` runs every (variant, seed) as a full headless simulation with plan
@@ -27,13 +30,13 @@ import multiprocessing
 import time
 from collections.abc import Mapping
 from concurrent.futures import ProcessPoolExecutor
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 from uavsim.core.config import Config, parse_config, read_yaml
 from uavsim.core.errors import ConfigError
-from uavsim.metrics.stats import bootstrap_ci, holm, wilcoxon_paired
+from uavsim.metrics.stats import bootstrap_ci, holm, ratio_ci, wilcoxon_paired
 
 KPI_COLUMNS = (
     "pwc",
@@ -45,6 +48,7 @@ KPI_COLUMNS = (
     "survey_coverage",
     "battery_depletion_events",
     "reserve_violations",
+    "comm_connectivity",
 )
 COUNT_COLUMNS = (
     "collisions",
@@ -53,6 +57,23 @@ COUNT_COLUMNS = (
     "tasks_completed",
     "allocations",
 )
+COORD_COLUMNS = (
+    "decentralized_allocations",
+    "mode_switches",
+    "merges",
+    "implicit_relays",
+    "implicit_relays_completed",
+    "duplicate_starts_blocked",
+    "cbba_rounds_mean",
+    "cbba_rounds_max",
+    "cbba_messages",
+    "cbba_converged_frac",
+    "cbba_resolutions",
+    "gcs_latency_max_s",
+    "decentralized_latency_max_s",
+)
+"""Coordination and CBBA metrics (Phase 6): ``summary["coordination"]``, ``["cbba"]``
+(prefixed ``cbba_``) and the per-group latency maxima in ``summary["timing"]``."""
 
 
 @dataclass(frozen=True)
@@ -70,6 +91,7 @@ class Experiment:
     exact: str | None
     processes: int
     root: Path
+    ratios: dict[str, tuple[str, str, str]] = field(default_factory=dict)
 
 
 def _merge(a: dict[str, Any], b: Mapping[str, Any]) -> dict[str, Any]:
@@ -96,6 +118,7 @@ def load_experiment(path: str | Path, root: str | Path | None = None) -> Experim
         base = read_yaml(base_dir / data["base_config"])
         if not isinstance(base, dict):
             raise ConfigError(f"{p}: base_config is not a mapping")
+        base = _merge(base, data.get("overrides") or {})
         s = data.get("seeds", [base.get("sim", {}).get("seed", 0)])
         seeds = (
             tuple(range(int(s["start"]), int(s["start"]) + int(s["count"])))
@@ -111,6 +134,13 @@ def load_experiment(path: str | Path, root: str | Path | None = None) -> Experim
     exact = data.get("exact")
     if exact is not None and exact not in variants:
         raise ConfigError(f"{p}: exact {exact!r} is not a variant")
+    ratios: dict[str, tuple[str, str, str]] = {}
+    for name, spec in (data.get("ratios") or {}).items():
+        num, den, metric = (str(x) for x in spec)
+        for v in (num, den):
+            if v not in variants:
+                raise ConfigError(f"{p}: ratio {name!r}: {v!r} is not a variant")
+        ratios[str(name)] = (num, den, metric)
     return Experiment(
         name=str(data.get("name", p.stem)),
         kind=kind,
@@ -123,6 +153,7 @@ def load_experiment(path: str | Path, root: str | Path | None = None) -> Experim
         exact=exact,
         processes=int(data.get("processes", 8)),
         root=base_dir,
+        ratios=ratios,
     )
 
 
@@ -156,6 +187,14 @@ def _simulate_one(args: tuple[Experiment, str, int, str]) -> dict[str, Any]:
     row["latency_mean_s"] = lat.get("mean")
     row["latency_p95_s"] = lat.get("p95")
     row["wall_s"] = s["timing"]["wall_s"]
+    co, cb, tm = s.get("coordination", {}), s.get("cbba", {}), s["timing"]
+    for m in COORD_COLUMNS:
+        if m.startswith("cbba_"):
+            row[m] = cb.get(m[len("cbba_") :])
+        elif m.endswith("latency_max_s"):
+            row[m] = tm.get(m)
+        else:
+            row[m] = co.get(m)
     return row
 
 
@@ -251,7 +290,7 @@ def _fmt(x: float, digits: int = 3) -> str:
 def simulation_report(exp: Experiment, rows: list[dict[str, Any]]) -> str:
     """Markdown summary: mean [95% CI] per variant, and tests against the baseline."""
     lines = [f"# {exp.name}", "", f"Seeds: {len(exp.seeds)} ({exp.seeds[0]}..{exp.seeds[-1]})", ""]
-    cols = [*KPI_COLUMNS, *COUNT_COLUMNS, "latency_mean_s", "wall_s"]
+    cols = [*KPI_COLUMNS, *COUNT_COLUMNS, *COORD_COLUMNS, "latency_mean_s", "wall_s"]
     lines += ["| metric | " + " | ".join(exp.variants) + " |", "|---|" + "---|" * len(exp.variants)]
     for c in cols:
         cells = []
@@ -286,6 +325,18 @@ def simulation_report(exp: Experiment, rows: list[dict[str, Any]]) -> str:
                     f"| {v} | {m} | {direction} | {_fmt(t.mean_diff)} | {t.wins}/{t.losses} | "
                     f"{_fmt(t.p_value, 4)} | {_fmt(pa, 4)} | {verdict} |"
                 )
+    if exp.ratios:
+        by_seed = {(r["variant"], r["seed"]): r for r in rows}
+        lines += ["", "Ratio of means (paired by seed, bootstrap 95% CI):", ""]
+        lines += ["| ratio | variants | metric | ratio | 95% CI | n |", "|---|---|---|---|---|---|"]
+        for name, (num, den, m) in exp.ratios.items():
+            a = [_num(by_seed[(num, s)][m]) if (num, s) in by_seed else math.nan for s in exp.seeds]
+            b = [_num(by_seed[(den, s)][m]) if (den, s) in by_seed else math.nan for s in exp.seeds]
+            ci = ratio_ci(a, b)
+            lines.append(
+                f"| {name} | `{num}` / `{den}` | {m} | {_fmt(ci.mean)} | "
+                f"[{_fmt(ci.lo)}, {_fmt(ci.hi)}] | {ci.n} |"
+            )
     return "\n".join(lines) + "\n"
 
 

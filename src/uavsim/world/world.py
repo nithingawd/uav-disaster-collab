@@ -71,6 +71,9 @@ class WorldSnapshot:
     # Extension (ADR 0009): index of the step each UAV is executing in its dispatched
     # plan (``len(steps)`` once finished). Filled by the simulation engine.
     plan_progress: Mapping[str, int] = field(default_factory=dict)
+    # Extension (ADR 0013): the UAVs this snapshot is planned for (a coordination group);
+    # ``None`` means every UAV with a ground-station link (centralized reach).
+    planning_group: frozenset[str] | None = None
 
     def to_record(self) -> dict[str, Any]:
         """Canonical JSON-serialisable form (sorted, no floating-point formatting)."""
@@ -284,6 +287,8 @@ class World:
             to = p.to
             self._station(p.station).pos = Vec3(to[0], to[1], to[2] if len(to) == 3 else 0.0)
         elif et == EventType.COMM_BLACKOUT:
+            if not self.cfg.world.comm.blackouts:
+                return
             t_end = None if p.duration_s is None else t + p.duration_s
             self.comm.add_blackout(Blackout(polygon_from_coords(p.polygon), t, t_end))
         elif et == EventType.WIND_CHANGE:
@@ -375,11 +380,21 @@ class World:
             if t.release_time <= self.t + 1e-9 and tid not in self.cancelled_task_ids
         }
 
-    def snapshot(self, plan_progress: Mapping[str, int] | None = None) -> WorldSnapshot:
+    def snapshot(
+        self,
+        plan_progress: Mapping[str, int] | None = None,
+        planning_group: frozenset[str] | None = None,
+        task_ids: frozenset[str] | None = None,
+    ) -> WorldSnapshot:
         """Immutable, isolated view of the current state.
 
         ``plan_progress`` (from the engine) is copied into the snapshot unchanged.
+        ``planning_group`` names the UAVs being planned; ``task_ids`` restricts the tasks
+        (a coordination group's share, ADR 0013).
         """
+        tasks = self.visible_tasks()
+        if task_ids is not None:
+            tasks = {k: v for k, v in tasks.items() if k in task_ids}
         grid = self.wind.grid.copy()
         grid.flags.writeable = False
         graph = nx.freeze(self.comm_graph.copy())
@@ -389,12 +404,13 @@ class World:
             map_hash=self.map_hash,
             uavs=MappingProxyType(copy.deepcopy(self.uavs)),
             stations=MappingProxyType(copy.deepcopy(self.stations)),
-            tasks=MappingProxyType(copy.deepcopy(self.visible_tasks())),
+            tasks=MappingProxyType(copy.deepcopy(tasks)),
             hazards=MappingProxyType(self.hazards.to_record()),
             wind_epoch=self.wind.epoch,
             wind_grid=grid,
             comm_graph=graph,
             plan_progress=MappingProxyType(dict(plan_progress or {})),
+            planning_group=planning_group,
         )
 
 

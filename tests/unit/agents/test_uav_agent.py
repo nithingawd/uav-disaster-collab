@@ -231,3 +231,43 @@ def test_station_outage_mid_charge_keeps_uav_landed_and_resumes(engine):
     engine.stations.sync(st)
     fly(a, 110.0, 4000)
     assert a.battery.soc_wh == pytest.approx(a.battery.model.capacity_wh)
+
+
+# --- plan merge (Phase 6) -------------------------------------------------------------------
+
+
+def _two_task_plan(engine, a):
+    t1, t2 = engine.world.tasks["ASS-01"], engine.world.tasks["ASS-02"]
+    s1 = goto(engine, a, t1.location, target="ASS-01")
+    do1 = PlanStep("DO_TASK", "ASS-01", (t1.location,), s1.eta_end, s1.eta_end + 60, 1.0, 0.0)
+    s2 = goto(engine, a, t2.location, t=s1.eta_end + 60, target="ASS-02")
+    do2 = PlanStep("DO_TASK", "ASS-02", (t2.location,), s2.eta_end, s2.eta_end + 60, 1.0, 0.0)
+    a.dispatch(plan(a.id, s1, do1, s2, do2), 0.0)
+    for tid in ("ASS-01", "ASS-02"):
+        engine.tasks.assign(tid, a.id)
+    assert t2.status == TaskStatus.ASSIGNED
+    return t1, t2
+
+
+def test_truncate_after_current_releases_future_tasks(engine):
+    a = _agent(engine)
+    t1, t2 = _two_task_plan(engine, a)
+    a.truncate_after_current(0.0, "merge")
+    assert len(a.plan.steps) == 1 and a.step_idx == 0
+    assert t1.status == TaskStatus.PENDING and t2.status == TaskStatus.PENDING
+
+
+def test_expired_task_not_resurrected_by_merge(engine):
+    a = _agent(engine)
+    _, t2 = _two_task_plan(engine, a)
+    t2.status = TaskStatus.EXPIRED
+    a.truncate_after_current(0.0, "merge")
+    assert t2.status == TaskStatus.EXPIRED
+
+
+def test_truncate_after_index_keeps_steps_through_it(engine):
+    a = _agent(engine)
+    t1, t2 = _two_task_plan(engine, a)
+    a.truncate_after(1, 0.0, "merge")  # keep GOTO + DO_TASK of ASS-01
+    assert len(a.plan.steps) == 2
+    assert t1.status == TaskStatus.ASSIGNED and t2.status == TaskStatus.PENDING

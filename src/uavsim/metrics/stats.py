@@ -4,6 +4,8 @@
 - ``wilcoxon_paired``: two-sided Wilcoxon signed-rank test on paired samples (paired by
   seed), via ``scipy.stats.wilcoxon``.
 - ``holm``: Holm-Bonferroni step-down adjustment of a family of p-values.
+- ``ratio_ci``: ratio of two means, paired by seed, with a bootstrap 95% CI (Phase 6
+  acceptance: "X achieves >= 80% of Y").
 """
 
 import math
@@ -39,6 +41,34 @@ def bootstrap_ci(
     q = (1.0 - level) / 2.0
     return MeanCI(
         float(a.mean()), float(np.quantile(means, q)), float(np.quantile(means, 1 - q)), int(a.size)
+    )
+
+
+def ratio_ci(
+    a: Sequence[float],
+    b: Sequence[float],
+    level: float = 0.95,
+    resamples: int = 10_000,
+    seed: int = 0,
+) -> MeanCI:
+    """``mean(a) / mean(b)`` with a paired percentile bootstrap CI (pairs with a NaN are
+    dropped; seeds are resampled together)."""
+    pairs = [(x, y) for x, y in zip(a, b, strict=True) if math.isfinite(x) and math.isfinite(y)]
+    if not pairs or sum(y for _, y in pairs) == 0:
+        return MeanCI(math.nan, math.nan, math.nan, len(pairs))
+    xa = np.asarray([x for x, _ in pairs], dtype=float)
+    ya = np.asarray([y for _, y in pairs], dtype=float)
+    rng = RNGFactory(seed).stream("bootstrap_ratio")
+    idx = rng.integers(0, xa.size, size=(resamples, xa.size))
+    num, den = xa[idx].mean(axis=1), ya[idx].mean(axis=1)
+    ratios = np.divide(num, den, out=np.full_like(num, np.nan), where=den != 0)
+    ratios = ratios[np.isfinite(ratios)]
+    q = (1.0 - level) / 2.0
+    return MeanCI(
+        float(xa.mean() / ya.mean()),
+        float(np.quantile(ratios, q)),
+        float(np.quantile(ratios, 1 - q)),
+        int(xa.size),
     )
 
 

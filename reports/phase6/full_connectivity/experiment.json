@@ -1,0 +1,59 @@
+{
+ "name": "phase6_full_connectivity",
+ "kind": "simulate",
+ "seeds": [
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+  9,
+  10,
+  11,
+  12,
+  13,
+  14,
+  15,
+  16,
+  17,
+  18,
+  19,
+  20,
+  21,
+  22,
+  23,
+  24,
+  25,
+  26,
+  27,
+  28,
+  29,
+  30
+ ],
+ "variants": {
+  "eai_central": {
+   "allocation": {
+    "algorithm": "energy_aware_insertion"
+   },
+   "coordination": {
+    "mode": "centralized"
+   }
+  },
+  "ea_cbba_decentralized": {
+   "coordination": {
+    "mode": "decentralized",
+    "decentralized_algorithm": "energy_aware_cbba"
+   }
+  },
+  "cbba_decentralized": {
+   "coordination": {
+    "mode": "decentralized",
+    "decentralized_algorithm": "cbba"
+   }
+  }
+ },
+ "wall_s": 1591.2225774610015
+}

@@ -13,7 +13,7 @@ world:
   grid_res_m: 25
   city_generator: { block_size_m: 200, street_width_m: 30, max_building_m: 120 }
   wind: { mean_mps: [3.0, 1.0], turbulence_sigma: 1.0, update_period_s: 60 }
-  comm: { model: "log_distance", gcs_range_m: 5000, packet_loss_base: 0.02 }
+  comm: { model: "log_distance", gcs_range_m: 5000, packet_loss_base: 0.02, blackouts: true }
 
 fleet:
   - { cls: SCOUT, count: 6, base: B1 }
@@ -50,7 +50,14 @@ allocation:
                                        # energy_aware_insertion | alns | milp_exact | cbba | energy_aware_cbba
   regret_k: 3
   alns: { improve_budget_ms: 500, iterations_per_tick: 50, swap_threshold: 0.02 }
-  cbba: { max_bundle: 5, max_rounds: 50 }
+  cbba:                            # PRD 10.6; message model and switches: ADR 0013
+    max_bundle: 5
+    max_rounds: 120                # PRD 11 shows 50; 13 UAVs / 60 tasks need ~50 (ADR 0013)
+    round_s: 0.1                   # simulated duration of one consensus round
+    latency_per_hop_s: 0.05
+    extra_drop: 0.0                # added to each link's p_loss
+    bid_warping: true              # energy_aware_cbba only
+    reservation_consensus: true    # energy_aware_cbba only
   objective_weights: { alpha_energy: 0.001, beta_wait: 0.01, gamma_late: 0.005, switch_penalty: 0.5 }
   priority_weight_base: 2.0
 
@@ -59,6 +66,15 @@ coordination:
   lost_link_timeout_s: 30
   relay_planning: true
   disconnection_threshold_s: 120
+  decentralized_algorithm: energy_aware_cbba   # allocator of groups without a GCS link
+  relay_horizon_s: 600             # relay planning (PRD 10.8, ADR 0013)
+  relay_sample_s: 30
+  relay_shift_s: 900               # implicit relay windows are split into shifts
+  relay_priority: 4
+  relay_period_s: 60
+  relay_altitude_m: 120
+  relay_dedup_m: 500
+  relay_role: false                # true: comm_relay UAVs take RELAY tasks only
 
 agents:                            # execution and reflexes (ADR 0009)
   max_accel_mps2: 3.0

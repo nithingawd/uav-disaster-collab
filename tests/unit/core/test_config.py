@@ -240,3 +240,16 @@ def test_energy_params_ranges(tmp_path: Path) -> None:
 
 def test_reserve_margin_default(default_cfg: Config) -> None:
     assert default_cfg.energy.reserve_margin_frac == 0.05
+
+
+def test_cbba_and_coordination_defaults(default_cfg: Config) -> None:
+    cb = default_cfg.allocation.cbba
+    assert (cb.max_bundle, cb.max_rounds) == (5, 120)
+    assert (cb.round_s, cb.latency_per_hop_s, cb.extra_drop) == (0.1, 0.05, 0.0)
+    assert cb.bid_warping and cb.reservation_consensus
+    co = default_cfg.coordination
+    assert co.mode == "hybrid" and co.decentralized_algorithm == "energy_aware_cbba"
+    assert (co.relay_horizon_s, co.relay_sample_s, co.relay_shift_s) == (600, 30, 900)
+    assert (co.relay_priority, co.relay_period_s) == (4, 60)
+    assert (co.relay_altitude_m, co.relay_dedup_m) == (120, 500)
+    assert default_cfg.world.comm.blackouts is True

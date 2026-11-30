@@ -1,4 +1,4 @@
-"""Every Phase 5 allocator's plans pass the validator on 50 small_validation instances
+"""Every allocator's plans pass the validator on 50 small_validation instances
 (PRD 15: "every plan must pass allocation/validator.py"), under each energy policy."""
 
 import sys
@@ -26,6 +26,10 @@ CASES = [
     ("energy_aware_insertion", "predictive", {}),
     ("alns", "queue_aware", {"alns": {"improve_budget_ms": 100.0}}),
     ("milp_exact", "queue_aware", {"milp": {"time_limit_s": 2.0}}),
+    ("cbba", "queue_aware", {}),
+    ("cbba", "reactive", {}),
+    ("energy_aware_cbba", "queue_aware", {}),
+    ("energy_aware_cbba", "predictive", {}),
 ]
 
 

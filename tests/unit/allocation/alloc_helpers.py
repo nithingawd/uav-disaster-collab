@@ -10,7 +10,7 @@ from uavsim.world.world import WorldSnapshot
 
 def with_allocation(cfg: Config, **upd: Any) -> Config:
     """``cfg`` with ``allocation`` fields replaced (``milp`` and ``alns`` take dicts)."""
-    for key in ("milp", "alns"):
+    for key in ("milp", "alns", "cbba"):
         if key in upd:
             upd[key] = getattr(cfg.allocation, key).model_copy(update=upd[key])
     return cfg.model_copy(update={"allocation": cfg.allocation.model_copy(update=upd)})

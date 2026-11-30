@@ -44,9 +44,9 @@ from uavsim.allocation.base import (
     TaskAllocator,
     available_uavs,
     capable,
-    gcs_connected,
     idle_charge_plan,
     open_tasks,
+    planning_reach,
     register_allocator,
 )
 from uavsim.allocation.objective import (
@@ -286,6 +286,11 @@ class RouteKit:
 
     def book(self, state: RouteState) -> None:
         """Tentatively book ``state``'s charging stops in the planning station table."""
+        bm = self.energy.battery(state.uav.spec)
+        self.energy.stations.book_plan(state.uav.id, self.stop_steps(state), bm, self.t)
+
+    def stop_steps(self, state: RouteState) -> list[PlanStep]:
+        """``state``'s charge and swap stops as plan steps (predicted times and SoC)."""
         steps: list[PlanStep] = []
         idx = 0
         for it in state.items:
@@ -306,8 +311,7 @@ class RouteKit:
                         )
                     )
                 idx += 1
-        bm = self.energy.battery(state.uav.spec)
-        self.energy.stations.book_plan(state.uav.id, steps, bm, self.t)
+        return steps
 
     def book_plan(self, uav: UAVState, plan: UAVPlan) -> None:
         """Book a plan's charge and swap stops in the planning station table (replacing
@@ -465,7 +469,7 @@ class RouteAllocator(TaskAllocator):
         t_start = time.perf_counter()
         kit = RouteKit(self.ctx, snapshot, oracle, energy, prev_plan, self._coverage, self._items)
         prev: dict[str, UAVPlan] = dict(prev_plan.uav_plans) if prev_plan is not None else {}
-        avail = available_uavs(snapshot, prev_plan, gcs_connected(snapshot))
+        avail = available_uavs(snapshot, prev_plan, planning_reach(snapshot))
         pending = open_tasks(snapshot)
         routes: dict[str, RouteState] = {}
         charge_first: list[str] = []

@@ -92,6 +92,8 @@ class CommConfig(_Model):
     gcs_range_m: PosFloat = 5000.0
     packet_loss_base: Annotated[float, Field(ge=0, lt=1)] = 0.02
     path_loss_exponent: PosFloat = 2.7
+    # Extension (ADR 0013): false ignores COMM_BLACKOUT events (no-blackout reference runs).
+    blackouts: bool = True
 
 
 class WorldConfig(_Model):
@@ -262,7 +264,15 @@ class CbbaConfig(_Model):
     """``allocation.cbba:``."""
 
     max_bundle: Annotated[int, Field(ge=1)] = 5
-    max_rounds: Annotated[int, Field(ge=1)] = 50
+    # ADR 0013: PRD 11 shows 50; CBBA needs up to ~tasks x diameter rounds, and 13 UAVs /
+    # 60 tasks took 46-53 rounds, so the budget is 120.
+    max_rounds: Annotated[int, Field(ge=1)] = 120
+    # Extensions (ADR 0013): message model and the energy-aware CBBA switches.
+    round_s: PosFloat = 0.1
+    latency_per_hop_s: NonNegFloat = 0.05
+    extra_drop: Annotated[float, Field(ge=0, le=1)] = 0.0
+    bid_warping: bool = True
+    reservation_consensus: bool = True
 
 
 class ObjectiveWeights(_Model):
@@ -303,6 +313,18 @@ class CoordinationConfig(_Model):
     lost_link_timeout_s: PosFloat = 30.0
     relay_planning: bool = True
     disconnection_threshold_s: PosFloat = 120.0
+    # Extensions (ADR 0013): allocator of disconnected groups, and relay planning (PRD 10.8).
+    decentralized_algorithm: str = "energy_aware_cbba"
+    relay_horizon_s: PosFloat = 600.0
+    relay_sample_s: PosFloat = 30.0
+    relay_shift_s: PosFloat = 900.0
+    relay_priority: Annotated[int, Field(ge=1, le=5)] = 4
+    relay_period_s: PosFloat = 60.0
+    relay_altitude_m: PosFloat = 120.0
+    relay_dedup_m: PosFloat = 500.0
+    # Extension (ADR 0013): UAVs with comm_relay are planned for RELAY tasks only, so they
+    # are free when a relay is needed (busy plans are never changed, ADR 0010 Q2).
+    relay_role: bool = False
 
 
 class ReplanningConfig(_Model):
