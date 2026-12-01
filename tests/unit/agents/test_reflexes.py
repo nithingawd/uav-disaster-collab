@@ -287,3 +287,75 @@ def test_avoiding_uav_holds_its_vertical_leg(engine):
     a.set_avoidance(0.0, -math.inf)
     fly(a, 50.0, 60, until=lambda _a: False)
     assert a.uav.pos.z == pytest.approx(0.0)
+
+
+# --- the other UAV holds a vertical leg toward the avoiding one (ADR 0017) -----------------
+
+
+def _avoiding_below(engine, lo):
+    """``lo`` cruising east at path altitude 60 m, already 20 m below it (avoiding)."""
+    step = engine.cfg.agents.avoid_step_m
+    _flying(lo, Vec3(3000, 3012.5, 60), Vec3(9, 0, 0), [Vec3(3100, 3012.5, 60)])
+    lo.z_off = lo.z_off_target = -step
+    lo.avoid_until = 100.0
+    lo.uav.pos = Vec3(3000, 3012.5, 60 - step)
+
+
+def test_landing_uav_holds_its_descent_onto_an_avoiding_uav(engine):
+    """Seed 10 of phase5_acceptance (centralized EAI): RELAY-02 was avoiding 20 m below its
+    path when VTOL-02 began landing on a pad under RELAY-02's track. RELAY-02's offset
+    could not get away from a UAV descending onto it, and VTOL-02 (higher id) never
+    reacted. The UAV that does not avoid holds a vertical leg that closes on the other."""
+    lo, hi = engine.agents["SCOUT-01"], engine.agents["SCOUT-02"]
+    _avoiding_below(engine, lo)
+    top = Vec3(3030, 3012.5, 55)
+    _flying(hi, top, Vec3(0, 0, -3), [Vec3(top.x, top.y, 0.0)])
+    conflicts = avoid_collisions(engine._order, engine.rctx, 0.0)
+    assert conflicts and conflicts[0][:2] == ("SCOUT-01", "SCOUT-02")
+    fly(hi, 0.0, 5, until=lambda _a: False)
+    assert hi.uav.pos.z == pytest.approx(top.z)
+    # The hold ends with the conflict, like the offset: then it lands.
+    avoid_collisions(engine._order, engine.rctx, 200.0)
+    fly(hi, 200.0, 60, until=lambda _a: False)
+    assert hi.uav.pos.z == pytest.approx(0.0)
+
+
+def test_climb_away_from_an_avoiding_uav_is_not_held(engine):
+    """A higher-id UAV whose vertical leg moves away from the avoiding UAV keeps going."""
+    lo, hi = engine.agents["SCOUT-01"], engine.agents["SCOUT-02"]
+    _avoiding_below(engine, lo)
+    start = Vec3(3030, 3012.5, 45)
+    _flying(hi, start, Vec3(0, 0, 3), [Vec3(start.x, start.y, 120.0)])
+    assert avoid_collisions(engine._order, engine.rctx, 0.0)
+    fly(hi, 0.0, 5, until=lambda _a: False)
+    assert hi.uav.pos.z > start.z + 10
+
+
+def test_descent_is_not_held_when_the_avoiding_uav_steps_toward_it(engine):
+    """Seed 9 of phase6_full_connectivity (CBBA): SCOUT-01, below, could not step down,
+    so it stepped up toward VTOL-01. VTOL-01's landing was held where SCOUT-01's offset
+    took it, and they collided. The hold only applies when the avoider steps away."""
+    lo, hi = engine.agents["SCOUT-01"], engine.agents["SCOUT-02"]
+    step = engine.cfg.agents.avoid_step_m
+    _flying(lo, Vec3(3000, 3012.5, 15), Vec3(9, 0, 0), [Vec3(3100, 3012.5, 15)])
+    top = Vec3(3030, 3012.5, 35)
+    _flying(hi, top, Vec3(0, 0, -3), [Vec3(top.x, top.y, 0.0)])
+    conflicts = avoid_collisions(engine._order, engine.rctx, 0.0)
+    assert conflicts and conflicts[0][:2] == ("SCOUT-01", "SCOUT-02")
+    assert lo.z_off_target == step  # 15 m - 20 m is below ground: it steps up
+    assert not hi.holds_vertical_leg()
+    fly(hi, 0.0, 5, until=lambda _a: False)
+    assert hi.uav.pos.z < top.z - 10
+
+
+def test_escape_after_the_plan_finished_inside_a_new_hazard(engine):
+    """Seed 11 of phase6_full_connectivity (CBBA): a fire appeared around SCOUT-03 as it
+    finished its last step. The finished plan stays on the agent, so the escape reflex
+    (which required ``plan is None``) never fired and the UAV hovered until it depleted."""
+    a = engine.agents["SCOUT-01"]
+    fire = next(iter(engine.world.hazards.fires.values()))
+    inside = Vec3(fire.cx + 10.0, fire.cy, 90.0)
+    _flying(a, inside, Vec3(0, 0, 0), [inside])
+    a.step_idx = len(a.plan.steps)  # plan finished, kept on the agent
+    assert a.idle and a.plan is not None
+    assert escape_hazard(a, engine.rctx, 0.0)

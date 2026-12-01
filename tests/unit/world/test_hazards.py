@@ -85,3 +85,11 @@ def test_duplicate_and_unknown_ids() -> None:
         h.update("nope", {})
     h.remove("F")
     assert not h.fires
+
+
+def test_fire_spread_margin_stops_at_max_radius() -> None:
+    """The planning margin does not grow a capped fire past its cap (open issue 8)."""
+    f = FireHazard("F", 0.0, 0.0, 90.0, growth_mps=1.0, drift_factor=0.1, max_radius_m=100.0)
+    assert f.spread_m(60.0, 0.0) == pytest.approx(10.0)
+    assert f.spread_m(60.0, 5.0) == pytest.approx(10.0 + 0.1 * 5.0 * 60.0)
+    assert FireHazard("G", 0.0, 0.0, 90.0, growth_mps=1.0).spread_m(60.0, 0.0) == 60.0

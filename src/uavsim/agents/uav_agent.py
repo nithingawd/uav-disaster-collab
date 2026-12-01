@@ -184,6 +184,7 @@ class UAVAgent:
         self.z_off = 0.0
         self.z_off_target = 0.0
         self.avoid_until = -math.inf
+        self.vertical_hold_until = -math.inf  # set by the other UAV's conflict (ADR 0017)
         self.hold_left = 0.0
         self.airspeed = uav.spec.cruise_speed
         self.action: TaskAction | None = None
@@ -197,6 +198,7 @@ class UAVAgent:
         self.last_scan_t = -math.inf
         self.stats = AgentStats()
         self.energy_step_wh = 0.0
+        self.deviation = False  # SoC or ETA off the plan (replanning trigger, PRD 9.8)
         self._takeoff_cleared = False
 
     # --- views ------------------------------------------------------------------------
@@ -240,6 +242,11 @@ class UAVAgent:
             if nxt < len(self.plan.steps) and self.plan.steps[nxt].kind in _TASK_STEPS:
                 return self.plan.steps[nxt].target_id
         return None
+
+    def take_deviation(self) -> bool:
+        """True once after a step ended off its plan (SoC or task ETA, PRD 9.8)."""
+        out, self.deviation = self.deviation and self.alive and self.plan is not None, False
+        return out
 
     def interruptible(self) -> bool:
         """True if a new plan may replace the current one without losing work: idle, or
@@ -333,6 +340,19 @@ class UAVAgent:
         """Command an altitude offset (collision avoidance) until time ``until``."""
         self.z_off_target = offset_m
         self.avoid_until = until
+
+    def set_vertical_hold(self, until: float) -> None:
+        """Hold any vertical leg until time ``until``; ``-inf`` releases it (ADR 0017)."""
+        self.vertical_hold_until = until
+
+    def holds_vertical_leg(self) -> bool:
+        """True while a vertical leg must not progress.
+
+        Either this UAV is avoiding (ADR 0015: the climb or descent would cancel the
+        offset), or it is the other UAV of a conflict and its vertical leg closes on the
+        avoiding one (ADR 0017). The reflex releases the hold when the conflict is over.
+        """
+        return self.z_off_target != 0.0 or self.vertical_hold_until > -math.inf
 
     def replace_route(self, points: list[Vec3]) -> None:
         """Replace the remaining waypoints of the current step (route repair)."""
@@ -598,8 +618,13 @@ class UAVAgent:
         if s.kind in ("CHARGE", "SWAP"):
             self._leave_station()
         cap = self.battery.model.capacity_wh
+        rcfg = self.ctx.cfg.replanning
         if s.soc_after_wh > 0 and s.kind not in ("CHARGE", "SWAP"):
-            self.stats.soc_dev_frac.append(abs(self.battery.soc_wh - s.soc_after_wh) / cap)
+            dev = abs(self.battery.soc_wh - s.soc_after_wh) / cap
+            self.stats.soc_dev_frac.append(dev)
+            self.deviation |= dev > rcfg.soc_deviation_threshold
+        if s.kind in ("DO_TASK", "DROP") and abs(t - s.eta_end) > rcfg.eta_deviation_s:
+            self.deviation = True
         self.step_idx += 1
         self.action = None
         if self.return_after_step and not self.rtb:
@@ -638,9 +663,9 @@ class UAVAgent:
                 continue
             rem = dt - used
             if dh < 1e-3:  # vertical segment (take-off, landing, band change)
-                if self.z_off_target != 0.0:
-                    # Avoiding: hold the path altitude, or the climb/descent would cancel
-                    # the offset (ADR 0015).
+                if self.holds_vertical_leg():
+                    # Hold the path altitude while avoiding (ADR 0015) or while closing
+                    # vertically on a UAV that is avoiding this one (ADR 0017).
                     self.speed = 0.0
                     self._hold_energy(rem, t + used)
                     return dt
@@ -768,6 +793,7 @@ class UAVAgent:
         self.path_pos = self.uav.pos
         self.z_off = 0.0
         self.z_off_target = 0.0
+        self.vertical_hold_until = -math.inf
 
 
 def _length(points: list[Vec3]) -> float:

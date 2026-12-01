@@ -207,6 +207,7 @@ def task_from_spec(spec: TaskSpec, station_pos: Mapping[str, Vec3]) -> Task:
     """
     geometry = polygon_from_coords(spec.polygon) if spec.polygon is not None else None
     pickup: Vec3 | None = None
+    pickup_station: str | None = None
     if spec.type == TaskType.DELIVERY:
         assert spec.drop is not None
         location = _vec(spec.drop, 0.0)
@@ -217,6 +218,7 @@ def task_from_spec(spec: TaskSpec, station_pos: Mapping[str, Vec3]) -> Task:
                     f"(known: {sorted(station_pos)})"
                 )
             pickup = station_pos[spec.pickup]
+            pickup_station = spec.pickup
         elif spec.pickup is not None:
             pickup = _vec(spec.pickup, 0.0)
     elif geometry is not None:
@@ -238,6 +240,7 @@ def task_from_spec(spec: TaskSpec, station_pos: Mapping[str, Vec3]) -> Task:
         duration_est=spec.duration_s or _default_duration(spec, geometry),
         payload_kg=spec.payload_kg,
         pickup_location=pickup,
+        pickup_station=pickup_station,
         min_uavs=spec.min_uavs,
         time_window=spec.window,
     )

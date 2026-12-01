@@ -76,6 +76,7 @@ class Task:
     duration_est: float
     payload_kg: float = 0.0
     pickup_location: Vec3 | None = None
+    pickup_station: str | None = None  # the pickup follows this station when it moves
     min_uavs: int = 1
     status: TaskStatus = TaskStatus.PENDING
     time_window: tuple[float, float] | None = None

@@ -197,3 +197,25 @@ def test_blackouts_disabled_ignores_event(cfg_with: Callable[..., Config]) -> No
         w = World.from_config(c)
         w.apply(Event(0.0, EventType.COMM_BLACKOUT, payload))
         assert w.comm_graph.has_edge("SCOUT-01", "B1") is expect_edge
+
+
+def test_delivery_pickup_follows_a_moved_station(cfg_with: Callable[..., Config]) -> None:
+    """A delivery picked up at the truck follows it when it relocates (ADR 0019)."""
+    w = _world(cfg_with)
+    w.apply(
+        _ev(
+            EventType.TASK_ARRIVAL,
+            task={
+                "id": "DEL-M",
+                "type": "DELIVERY",
+                "priority": 5,
+                "pickup": "M1",
+                "drop": [5000, 5000],
+                "payload_kg": 1.0,
+            },
+        )
+    )
+    w.apply(_ev(EventType.STATION_MOVE, station="M1", to=[3500, 7000]))
+    task = w.tasks["DEL-M"]
+    assert task.pickup_station == "M1"
+    assert task.pickup_location == Vec3(3500, 7000, 0)

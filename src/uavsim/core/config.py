@@ -205,6 +205,10 @@ class RoutingConfig(_Model):
     """
 
     planner: str = "theta_star_3d"
+    # Extension (ADR 0020): planner for in-flight route repair when hazards change (PRD
+    # Phase 7 task 2). D* Lite reuses its search tree while the goal stays the same.
+    repair_planner: str = "dstar_lite"
+    repair_searches: Annotated[int, Field(ge=1)] = 1  # LRU; each pins an old grid (ADR 0020)
     cost_weights: CostWeights = CostWeights()
     hazard_buffer_m: NonNegFloat = 50.0
     min_separation_m: PosFloat = 15.0
@@ -334,6 +338,13 @@ class ReplanningConfig(_Model):
     replan_budget_ms: PosFloat = 2000.0
     soc_deviation_threshold: Fraction = 0.10
     min_dwell_s: NonNegFloat = 20.0
+    # Extensions (ADR 0020): replanning manager settings the PRD leaves open.
+    urgent_priority: Annotated[int, Field(ge=1, le=5)] = 4  # new tasks at or above: now
+    eta_deviation_s: PosFloat = 120.0  # a task finished this much early/late: repair
+    escalation_threshold: Fraction = 0.10  # unassigned share of at-stake weight: full
+    local_insert_uavs: Annotated[int, Field(ge=0)] = 3  # busy UAVs offered a new task
+    # False: only idle UAVs are ever replanned (the Phase 4-6 behaviour, ADR 0010 Q2).
+    busy_replanning: bool = True
 
 
 class AgentsConfig(_Model):

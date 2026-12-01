@@ -307,6 +307,8 @@ class EnergyManager:
         self.usable_fraction = usable_fraction
         self.wind = wind
         self.leg_cost: LegCostFn = leg_cost or self._straight_line
+        # Leg costs for the reserve's home term (see ``with_leg_cost``).
+        self.home_leg_cost: LegCostFn = self.leg_cost
         self.policy = policy or QueueAwareScheduling(EnergyConfig())
         self._batteries: dict[str, BatteryModel] = {}
         # Planning copies (``for_planning``) memoise home costs and hold costs: their wind
@@ -333,9 +335,15 @@ class EnergyManager:
             make_energy_policy(cfg),
         )
 
-    def with_leg_cost(self, leg_cost: LegCostFn) -> "EnergyManager":
+    def with_leg_cost(self, leg_cost: LegCostFn, keep_home_legs: bool = False) -> "EnergyManager":
         """A manager sharing this one's model, reserve, stations, wind and policy, with
-        other leg costs (e.g. exact, path-planned legs for a plan being built)."""
+        other leg costs (e.g. exact, path-planned legs for a plan being built).
+
+        With ``keep_home_legs`` the reserve's home term keeps this manager's leg costs. An
+        exact build uses it: its flown legs are exact, but a home leg that happens to match
+        one (the next stop is a charge there) must not be cheaper than the estimate the
+        validator checks the reserve with (Phase 6 open issue 6).
+        """
         out = EnergyManager(
             self.model,
             self.reserve,
@@ -345,13 +353,14 @@ class EnergyManager:
             leg_cost,
             self.policy,
         )
+        out.home_leg_cost = self.home_leg_cost if keep_home_legs else leg_cost
         if self._memo is not None:
             out._memo = {}
         return out
 
     def with_stations(self, stations: StationScheduler) -> "EnergyManager":
         """The same manager reading another station scheduler (a planning copy)."""
-        return EnergyManager(
+        out = EnergyManager(
             self.model,
             self.reserve,
             stations,
@@ -360,6 +369,8 @@ class EnergyManager:
             self.leg_cost,
             self.policy,
         )
+        out.home_leg_cost = self.home_leg_cost
+        return out
 
     def for_planning(self) -> "EnergyManager":
         """A manager on a private copy of the station table, as the policy sees it: with
@@ -395,7 +406,7 @@ class EnergyManager:
                 return hit  # type: ignore[return-value]
         best: tuple[str | None, SegmentCost] = (None, INFEASIBLE)
         for sid, spos in self.stations.online_positions():
-            c = self.leg_cost(spec, payload_kg, pos, spos, t)
+            c = self.home_leg_cost(spec, payload_kg, pos, spos, t)
             if c.energy_wh < best[1].energy_wh:
                 best = (sid, c)
         if memo is not None:
@@ -437,6 +448,7 @@ class EnergyManager:
         soc, t, pos, payload = uav.soc_wh, t0, uav.pos, uav.payload_kg
         outcomes: list[StepOutcome] = []
         margin = math.inf
+        packs: dict[str, list[tuple[float, float]]] = {}  # this route's swapped-out packs
 
         def report(
             reason: FailureReason, idx: int | None, station: str | None = None
@@ -506,9 +518,13 @@ class EnergyManager:
                 if st.swap_time_s is None:
                     return report("no_swap", i)
                 recharge = bm.charge_time_s(soc, bm.capacity_wh, st.charge_power_w)
-                start = self.stations.earliest_start(st.id, t, st.swap_time_s, "SWAP", recharge)
+                held = packs.setdefault(st.id, [])
+                start = self.stations.earliest_start(
+                    st.id, t, st.swap_time_s, "SWAP", recharge, held
+                )
                 if start is None:
                     return report("no_swap", i)
+                held.append((start, start + st.swap_time_s + recharge))
                 t = start + st.swap_time_s
                 soc = bm.capacity_wh
 

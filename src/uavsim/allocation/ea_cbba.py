@@ -78,6 +78,13 @@ def conflicting(
 _Known = dict[str, tuple[int, tuple[StopBooking, ...]]]
 
 
+def prior_owners(view: _Known, stamp: int, agent_id: str) -> list[str]:
+    """Owners in ``view`` whose stops have priority over ``agent_id``'s (stamped
+    ``stamp``): earlier stamp, then lower id. A loser books only these before it re-plans;
+    the others yield to it."""
+    return sorted(o for o, (st, _) in view.items() if o != agent_id and (st, o) < (stamp, agent_id))
+
+
 class ReservationConsensus:
     """Consensus hooks carrying station reservations (see the module docstring)."""
 
@@ -90,6 +97,7 @@ class ReservationConsensus:
         self.view: dict[str, _Known] = {}
         self._stamp: dict[str, tuple[tuple[str, ...], int]] = {}
         self._booked: dict[str, int] = {}
+        self._own: dict[str, int] = {}  # stops in each agent's last payload
         self.conflicts = 0
 
     def bookings(self, agent: CBBAAgent, round_: int) -> tuple[StopBooking, ...]:
@@ -121,11 +129,15 @@ class ReservationConsensus:
         if agent.bids:
             own = self.bookings(agent, round_)
             known[agent.id] = (self._stamp[agent.id][1], own)
+            self._own[agent.id] = len(own)
+        else:
+            self._own[agent.id] = 0
         return known
 
     def size(self, agent: CBBAAgent) -> int:
-        """Stops carried in ``agent``'s payload."""
-        return sum(len(b) for _, b in self.view.get(agent.id, {}).values())
+        """Stops carried in ``agent``'s payload: its own (as last sent) and the learned ones."""
+        learned = sum(len(b) for o, (_, b) in self.view.get(agent.id, {}).items() if o != agent.id)
+        return self._own.get(agent.id, 0) + learned
 
     def on_receive(self, agent: CBBAAgent, sender: str, payload: object, round_: int) -> int | None:
         """Merge the sender's stops; on a lost slot, re-plan or release (module docstring)."""
@@ -144,7 +156,7 @@ class ReservationConsensus:
             return None
         self.conflicts += 1
         old = self.scorer.path_state(agent.id, agent.path)
-        for o in sorted(others):
+        for o in prior_owners(view, self._stamp[agent.id][1], agent.id):
             self._book(o, view[o])
         self.scorer.invalidate(agent.id)
         new = self.scorer.path_state(agent.id, agent.path)

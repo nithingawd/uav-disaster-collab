@@ -38,6 +38,7 @@ from typing import Literal
 
 from uavsim.allocation.base import (
     AllocationContext,
+    CoverageCache,
     Draft,
     HazardAwareLegs,
     PlanBuilder,
@@ -56,7 +57,7 @@ from uavsim.allocation.objective import (
     RouteState,
     plan_objective,
 )
-from uavsim.core.types import Plan, PlanStep, Task, UAVPlan, UAVState, Vec3
+from uavsim.core.types import Plan, PlanStep, Task, UAVPlan, UAVState
 from uavsim.cost.oracle import CostOracle
 from uavsim.energy.manager import EnergyManager
 from uavsim.world.world import WorldSnapshot
@@ -66,8 +67,6 @@ EPS = 0.1
 _SOC_BUCKET = 0.05
 _POS_BUCKET_M = 100.0
 _TASK_STEPS = ("DO_TASK", "PICKUP", "DROP")
-
-CoverageCache = dict[tuple[object, ...], tuple[tuple[Vec3, ...], float] | None]
 
 
 def prev_owners(prev_plan: Plan | None) -> dict[str, str]:
@@ -84,16 +83,17 @@ def prev_owners(prev_plan: Plan | None) -> dict[str, str]:
 
 @dataclass
 class ItemCache:
-    """Task items kept across rounds while the planning grid is unchanged."""
+    """Task items kept across rounds, with the planning grid key they were built on.
 
-    items: dict[tuple[object, ...], RouteItem | None] = field(default_factory=dict)
-    key: tuple[str, int] | None = None
+    Items do not depend on the wind, and a growing fire changes the grid key at every
+    refresh, so a key change does not drop them (ADR 0020). A cached item is reused while
+    its points and sweeps still clear the live hazards (``RouteKit._still_clear``); an
+    unreachable one (``None``) is retried once the grid has changed.
+    """
 
-    def check(self, grid_key: tuple[str, int]) -> None:
-        """Drop everything if the grid changed."""
-        if grid_key != self.key:
-            self.items.clear()
-            self.key = grid_key
+    items: dict[tuple[object, ...], tuple[RouteItem | None, tuple[str, int]]] = field(
+        default_factory=dict
+    )
 
 
 class RouteKit:
@@ -129,7 +129,6 @@ class RouteKit:
         self.eval = RouteEvaluator(self.energy, self.params, snapshot.tasks, prev_owners(prev_plan))
         self.max_tasks = self.cfg.allocation.max_route_tasks
         self._items = item_cache if item_cache is not None else ItemCache()
-        self._items.check(self.builder.nav.grid.key)
         self._fresh: set[tuple[object, ...]] = set()
         self._chargeable: dict[tuple[str, str], bool] = {}
         self.exact_builds = 0
@@ -143,27 +142,34 @@ class RouteKit:
             round(uav.payload_kg, 3),
             task.id,
             task.location,
+            task.pickup_location,
             task.hard_deadline,
             task.time_window,
         )
-        if key in self._fresh:
-            return self._items.items[key]
-        item = self._items.items.get(key)
-        if key not in self._items.items or (item is not None and not self._still_clear(item)):
+        grid_key = self.builder.nav.grid.key
+        hit = self._items.items.get(key)
+        if key in self._fresh and hit is not None:
+            return hit[0]
+        if (
+            hit is None
+            or (hit[0] is None and hit[1] != grid_key)
+            or (hit[0] is not None and not self._still_clear(hit[0]))
+        ):
             visits = self.builder.task_visits(uav, task)
             item = RouteItem("TASK", task.id, tuple(visits)) if visits is not None else None
-            self._items.items[key] = item
+            hit = (item, grid_key)
+            self._items.items[key] = hit
         self._fresh.add(key)  # checked against this round's hazards
-        return item
+        return hit[0]
 
     def _still_clear(self, item: RouteItem) -> bool:
-        """A cached sweep is reused only if it still clears the live hazards: the grid key
-        does not change while a fire grows a little, so the cache can outlive the check
-        made when the sweep was built (ADR 0010)."""
+        """A cached item is reused only if its sweeps and task points still clear the live
+        hazards (ADR 0010, ADR 0020)."""
         return all(
-            self.builder.sweep_clear(v.action_waypoints)
+            self.builder.sweep_clear(
+                v.action_waypoints if len(v.action_waypoints) > 1 else (v.at, v.at)
+            )
             for v in item.visits
-            if len(v.action_waypoints) > 1
         )
 
     def charge_item(
@@ -473,9 +479,10 @@ class RouteAllocator(TaskAllocator):
         pending = open_tasks(snapshot)
         routes: dict[str, RouteState] = {}
         charge_first: list[str] = []
+        busy = snapshot.replan_busy
         for uid in avail:
             uav = snapshot.uavs[uid]
-            if energy.policy.charge_first(energy.battery(uav.spec), uav.soc_wh):
+            if uid not in busy and energy.policy.charge_first(energy.battery(uav.spec), uav.soc_wh):
                 charge_first.append(uid)
             else:
                 routes[uid] = kit.empty(uav)
@@ -486,7 +493,18 @@ class RouteAllocator(TaskAllocator):
         # Tentative bookings made while searching are dropped: the exact builds book the
         # chosen plans (and a UAV that keeps its plan keeps its booking).
         kit.energy.stations = committed
-        drafts, final = self._materialize(kit, result.routes)
+        # A busy UAV given back exactly the tasks it is flying keeps its plan: no exact
+        # rebuild and no re-dispatch (ADR 0020).
+        kept = {
+            uid: r.task_ids()
+            for uid, r in result.routes.items()
+            if uid in busy
+            and r.n_tasks > 0
+            and list(r.task_ids()) == _remaining(prev_plan, snapshot, uid)
+        }
+        drafts, final = self._materialize(
+            kit, {k: v for k, v in result.routes.items() if k not in kept}
+        )
 
         new: dict[str, UAVPlan] = {}
         forced: list[str] = []
@@ -499,6 +517,11 @@ class RouteAllocator(TaskAllocator):
                 coverage.update(d.coverage_fraction)
                 assigned[uid] = list(final[uid].task_ids())
                 continue
+            if uid in kept:
+                assigned[uid] = list(kept[uid])
+                continue
+            if uid in busy:
+                continue  # keeps its plan; the engine drops it if its tasks went elsewhere
             uav = snapshot.uavs[uid]
             fallback = idle_charge_plan(kit.builder, uav, snapshot)
             if fallback is not None:
@@ -571,6 +594,18 @@ class RouteAllocator(TaskAllocator):
                 self._rejected[(uid, last)] = self._states.get(uid, ())
                 st = kit.without(st, [last])
         return drafts, final
+
+
+def _remaining(prev_plan: Plan | None, snapshot: WorldSnapshot, uid: str) -> list[str]:
+    """Task ids still ahead in ``uid``'s previous plan, in order."""
+    up = prev_plan.uav_plans.get(uid) if prev_plan is not None else None
+    if up is None:
+        return []
+    out: list[str] = []
+    for s in up.steps[snapshot.plan_progress.get(uid, 0) :]:
+        if s.kind in _TASK_STEPS and s.target_id and s.target_id not in out:
+            out.append(s.target_id)
+    return out
 
 
 class EnergyAwareInsertion(RouteAllocator):

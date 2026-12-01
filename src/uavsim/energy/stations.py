@@ -119,11 +119,13 @@ class StationScheduler:
         duration_s: float,
         kind: ReservationKind = "CHARGE",
         recharge_s: float = 0.0,
+        held: Sequence[tuple[float, float]] = (),
     ) -> float | None:
         """Earliest feasible start at or after ``t_arrive``, or ``None`` if there is none.
 
         ``None`` means the station is offline, a swap was asked of a station that cannot
-        swap, or the station has no spare packs at all.
+        swap, or the station has no spare packs at all. ``held`` are extra pack intervals
+        ``(start, pack_ready)`` not in the table (a route's earlier swaps here).
         """
         st = self._get(station_id)
         if not st.online or duration_s < 0:
@@ -137,9 +139,11 @@ class StationScheduler:
             candidates.update(
                 r.pack_ready for r in books if r.pack_ready is not None and r.pack_ready > t_arrive
             )
+            candidates.update(end for _, end in held if end > t_arrive)
         for c in sorted(candidates):
             if self._slot_free(station_id, c, c + duration_s) and (
-                kind == "CHARGE" or self._pack_free(station_id, c, c + duration_s + recharge_s)
+                kind == "CHARGE"
+                or self._pack_free(station_id, c, c + duration_s + recharge_s, held)
             ):
                 return c
         return None  # pragma: no cover - the last end / pack_ready always fits
@@ -360,19 +364,23 @@ class StationScheduler:
         points = [t0] + [r.start for r in over if r.start > t0]
         return all(sum(1 for r in over if r.start <= p < r.end) < slots for p in points)
 
-    def _packs_out(self, station_id: str, t: float) -> int:
+    def _packs_out(
+        self, station_id: str, t: float, held: Sequence[tuple[float, float]] = ()
+    ) -> int:
         return sum(
             1
             for r in self._bookings[station_id]
             if r.pack_ready is not None and r.start <= t < r.pack_ready
-        )
+        ) + sum(1 for a, b in held if a <= t < b)
 
-    def _pack_free(self, station_id: str, t0: float, t1: float) -> bool:
+    def _pack_free(
+        self, station_id: str, t0: float, t1: float, held: Sequence[tuple[float, float]] = ()
+    ) -> bool:
         """True if a spare pack stays free over ``[t0, t1)``."""
         stock = self._stations[station_id].batteries or 0
-        books = [r for r in self._bookings[station_id] if r.pack_ready is not None]
-        points = [t0] + [r.start for r in books if t0 < r.start < t1]
-        return all(self._packs_out(station_id, p) < stock for p in points)
+        starts = [r.start for r in self._bookings[station_id] if r.pack_ready is not None]
+        points = [t0] + [a for a in [*starts, *(a for a, _ in held)] if t0 < a < t1]
+        return all(self._packs_out(station_id, p, held) < stock for p in points)
 
 
 # --------------------------------------------------------------------------------------

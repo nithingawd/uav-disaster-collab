@@ -20,6 +20,9 @@
   descends if it is below (ADR 0010; climbing regardless flew a UAV taking off into one
   landing above it). If that direction enters a hazard or a building, it tries the other
   one. The offset is held for ``avoid_hold_s`` after the last conflict, then removed.
+  If the other UAV's current leg is vertical and moves toward the avoiding one, it holds
+  that leg for the same time (ADR 0017), unless the avoiding UAV had to step toward it
+  (ADR 0018).
 - **Lost link.** A UAV with no path to a ground station keeps executing its plan for
   ``coordination.lost_link_timeout_s``.
   - After the timeout, a UAV that is working on a task finishes that step and then returns.
@@ -232,7 +235,7 @@ _ESCAPE_DIRECTIONS = 16
 def escape_hazard(agent: UAVAgent, rc: ReflexContext, t: float) -> bool:
     """Fly straight out of a hazard (ADR 0010).
 
-    For an airborne UAV inside a fire plume or an active NFZ with no plan: nothing can be
+    For an airborne UAV inside a fire plume or an active NFZ with no step to execute: nothing can be
     planned from inside a blocked voxel once the hazard is wider than the navigator's
     escape radius. The UAV flies straight, at its altitude, to the nearest point (16
     directions, 25 m rings, up to ``ESCAPE_MAX_M``) that is clear of the hazards grown by
@@ -240,8 +243,8 @@ def escape_hazard(agent: UAVAgent, rc: ReflexContext, t: float) -> bool:
     available to the allocator again.
     """
     p = agent.uav.pos
-    if not agent.alive or not agent.airborne or agent.plan is not None:
-        return False
+    if not agent.alive or not agent.airborne or agent.step is not None:
+        return False  # a finished plan stays on the agent: only a step to execute counts
     if not rc.hazards.is_blocked(p):
         return False
     buf = rc.cfg.routing.hazard_buffer_m + _ESCAPE_STEP_M
@@ -397,7 +400,7 @@ def predict_track(a: UAVAgent, horizon_s: float, step_s: float = _TRACK_STEP_S) 
                 cur = route.pop(0)
                 continue
             if dh < 1e-3:
-                if a.z_off_target != 0.0:  # avoiding: holds a vertical leg
+                if a.holds_vertical_leg():  # avoiding, or held by a conflict (ADR 0017)
                     break
                 seg_t = abs(dz) / climb
             else:
@@ -462,11 +465,38 @@ def avoid_collisions(
             low = a if a.id < b.id else b
             other = b if low is a else a
             _step_aside(low, other, rc, t)
+            if _stepping_away(low, other) and _closing_vertically(other, low):
+                other.set_vertical_hold(t + acfg.avoid_hold_s)
             conflicts.append((low.id, other.id, d))
     for a in live:
         if a.z_off_target != 0.0 and t > a.avoid_until:
             a.set_avoidance(0.0, -math.inf)
+        if a.vertical_hold_until > -math.inf and t > a.vertical_hold_until:
+            a.set_vertical_hold(-math.inf)
     return conflicts
+
+
+def _stepping_away(a: UAVAgent, other: UAVAgent) -> bool:
+    """True if ``a``'s avoidance offset points away from ``other`` (ADR 0018).
+
+    When the away direction is blocked, ``_step_aside`` steps toward the other UAV. Holding
+    the other UAV's vertical leg would then keep it in the band the offset leads into.
+    """
+    return a.z_off_target * (a.uav.pos.z - other.uav.pos.z) > 0.0
+
+
+def _closing_vertically(a: UAVAgent, other: UAVAgent) -> bool:
+    """True if ``a`` is on a vertical leg (take-off, landing, band change) toward ``other``.
+
+    The avoiding UAV only moves vertically, so it cannot get away from one that climbs or
+    descends onto it along the same column (ADR 0017).
+    """
+    if not _following_route(a):
+        return False
+    b, p = a.route[0], a.path_pos
+    if math.hypot(b.x - p.x, b.y - p.y) >= 1e-3:
+        return False
+    return (b.z - p.z) * (other.uav.pos.z - a.uav.pos.z) > 0.0
 
 
 def _speed(a: UAVAgent) -> float:

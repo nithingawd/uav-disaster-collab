@@ -8,7 +8,8 @@ import numpy as np
 
 
 class DiscountScorer:
-    """DMG path score: ``sum_k lam^(arrival_k / scale)`` along the path (Choi et al. 2009).
+    """Path score ``sum_k lam^(arrival_k / scale)`` (Choi et al. 2009). With best-position
+    insertion it is not DMG in every instance (ADR 0023).
 
     With ``penalty > 0`` it adds ``penalty * len(path)^2`` as a bonus, so later tasks are
     worth more than earlier ones (non-DMG, like the energy terms).

@@ -4,7 +4,12 @@ import pytest
 from alloc_helpers import allocate
 
 from uavsim.allocation import available_allocators, validate_plan
-from uavsim.allocation.ea_cbba import StopBooking, conflicting
+from uavsim.allocation.ea_cbba import (
+    ReservationConsensus,
+    StopBooking,
+    conflicting,
+    prior_owners,
+)
 
 
 def _b(owner: str, stamp: int, t0: float, t1: float, station: str = "S") -> StopBooking:
@@ -101,3 +106,21 @@ def test_reservation_consensus_can_be_disabled(small_engine):
     _drain(eng, 0.3)
     _, plan = allocate(eng)
     assert plan.meta["cbba_station_conflicts"] == 0
+
+
+def test_loser_books_only_the_stops_with_priority():
+    """Phase 6 open issue 5: a lower-priority agent's stops are not booked."""
+    b = StopBooking("S1", 0.0, 10.0, "x", 0)
+    view = {"A": (1, (b,)), "C": (1, (b,)), "D": (3, (b,)), "B": (2, (b,))}
+    assert prior_owners(view, 2, "B") == ["A", "C"]
+    assert prior_owners(view, 1, "B") == ["A"]
+
+
+def test_reservation_payload_size_counts_own_and_learned_stops():
+    """Phase 6 open issue 5: the byte count includes the agent's own stops."""
+    b = StopBooking("S1", 0.0, 10.0, "x", 0)
+    rc = ReservationConsensus.__new__(ReservationConsensus)
+    rc.view = {"A": {"B": (1, (b, b)), "C": (2, (b,))}}
+    rc._own = {"A": 2}
+    agent = type("Agent", (), {"id": "A"})()
+    assert rc.size(agent) == 5

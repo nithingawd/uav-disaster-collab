@@ -32,6 +32,7 @@ import time
 
 from uavsim.allocation.base import (
     AllocationContext,
+    CoverageCache,
     Draft,
     PlanBuilder,
     TaskAllocator,
@@ -62,7 +63,7 @@ class GreedyNearest(TaskAllocator):
     def __init__(self, ctx: AllocationContext) -> None:
         self.ctx = ctx
         self._rejected: dict[tuple[str, str], tuple[object, ...]] = {}
-        self._coverage: dict[tuple[object, ...], tuple[tuple[Vec3, ...], float] | None] = {}
+        self._coverage: CoverageCache = {}
         self._items = ItemCache()
 
     def allocate(

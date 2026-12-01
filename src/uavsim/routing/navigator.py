@@ -25,7 +25,7 @@ import numpy as np
 from uavsim.core.errors import NoPathError
 from uavsim.core.geometry import dist3
 from uavsim.core.types import ChargingStation, UAVSpec, Vec3
-from uavsim.routing.base import Path, PathPlanner, PlanConstraints
+from uavsim.routing.base import Path, PathPlanner, PlanConstraints, make_planner
 from uavsim.routing.grid import VoxelGrid
 
 GROUND_EPS_M = 0.5
@@ -65,6 +65,8 @@ class Navigator:
         self._pads: dict[tuple[str, Vec3], tuple[Vec3, ...]] = {}
         self._paths: OrderedDict[tuple[object, ...], Path | None] = OrderedDict()
         self._paths_key: tuple[str, int] | None = None
+        self._repairers: OrderedDict[str, PathPlanner] = OrderedDict()
+        self.repair_calls = 0
 
     @property
     def grid(self) -> VoxelGrid:
@@ -195,6 +197,32 @@ class Navigator:
         if len(self._paths) > _PATH_CACHE:
             self._paths.popitem(last=False)
         return path
+
+    def repair(
+        self, uav_id: str, a: Vec3, b: Vec3, spec: UAVSpec, t: float = 0.0, payload_kg: float = 0.0
+    ) -> Path | None:
+        """Re-plan a blocked leg ``a -> b`` of ``uav_id`` with the repair planner.
+
+        Each UAV keeps its own repair search (``routing.repair_planner``; D* Lite repairs
+        its search tree when only the hazards changed and the goal is the same). At most
+        ``routing.repair_searches`` are kept. A failed repair falls back to ``plan``.
+        """
+        if dist3(a, b) < _SAME_POINT_M:
+            return self.plan(a, b, spec, t, payload_kg)
+        rp = self._repairers.pop(uav_id, None)
+        cfg = self.planner.cfg
+        if rp is None:
+            rp = make_planner(cfg.repair_planner, self.grid, self.planner.model, cfg)
+        else:
+            rp.set_grid(self.grid)
+        self._repairers[uav_id] = rp
+        while len(self._repairers) > cfg.repair_searches:
+            self._repairers.popitem(last=False)
+        self.repair_calls += 1
+        try:
+            return rp.plan(a, b, spec, t, PlanConstraints(payload_kg=payload_kg))
+        except NoPathError:
+            return self.plan(a, b, spec, t, payload_kg)
 
     def _plan(self, a: Vec3, b: Vec3, spec: UAVSpec, t: float, payload_kg: float) -> Path | None:
         c = PlanConstraints(payload_kg=payload_kg)

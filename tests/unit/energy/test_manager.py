@@ -155,6 +155,21 @@ def test_swap_step(specs: dict[str, UAVSpec], energy_model: EnergyModel) -> None
     assert waited.steps[0].end_t == pytest.approx(120.0 + 1e5 + 120.0)
 
 
+def test_second_swap_in_a_route_waits_for_the_first_swaps_pack(
+    specs: dict[str, UAVSpec], energy_model: EnergyModel
+) -> None:
+    # B1 has one pack. The pack taken out by the route's first swap is on the charger
+    # until it is full, so a second swap at B1 cannot start before then.
+    m = manager(energy_model)
+    spec = specs["SCOUT"]
+    swap = SequenceStep("SWAP", target_id="B1")
+    rep = m.is_feasible(uav(spec, 0.6), [swap, task(500, 0), swap])
+    assert rep.feasible
+    first, second = rep.steps[0], rep.steps[2]
+    recharge = m.battery(spec).charge_time_s(first.soc_arrive_wh, spec.battery_wh, 600)
+    assert second.end_t - 120.0 >= first.end_t + recharge - 1e-6
+
+
 def test_offline_station_and_no_station(
     specs: dict[str, UAVSpec], energy_model: EnergyModel
 ) -> None:
@@ -247,3 +262,20 @@ def test_battery_cache(specs: dict[str, UAVSpec], energy_model: EnergyModel) -> 
     m = manager(energy_model)
     assert m.battery(specs["SCOUT"]) is m.battery(specs["SCOUT"])
     assert m.battery(specs["SCOUT"]).usable_fraction == 0.9
+
+
+def test_exact_legs_keep_the_reserve_home_leg(
+    specs: dict[str, UAVSpec], energy_model: EnergyModel
+) -> None:
+    """An exact build's cheap legs must not lower the dynamic reserve below what the
+    validator checks with the manager's own legs (Phase 6 open issue 6)."""
+    spec = specs["SCOUT"]
+    dyn = manager(energy_model, "dynamic")
+    far = Vec3(4000, 0, ALT)
+
+    def cheap(_s: UAVSpec, _p: float, _a: Vec3, _b: Vec3, _t: float) -> SegmentCost:
+        return SegmentCost(1.0, 1.0)
+
+    need = dyn.min_soc_wh(spec, 0, far, 0)
+    assert dyn.with_leg_cost(cheap, keep_home_legs=True).min_soc_wh(spec, 0, far, 0) == need
+    assert dyn.with_leg_cost(cheap).min_soc_wh(spec, 0, far, 0) < need

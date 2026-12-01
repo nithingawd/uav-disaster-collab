@@ -181,6 +181,7 @@ def test_task_from_spec_delivery_resolves_station() -> None:
     )
     t = task_from_spec(d, {"B1": Vec3(1, 2, 0)})
     assert t.pickup_location == Vec3(1, 2, 0)
+    assert t.pickup_station == "B1"
     assert t.location == Vec3(5, 6, 0)
     with pytest.raises(ScenarioError, match="pickup station 'B1'"):
         task_from_spec(d, {})

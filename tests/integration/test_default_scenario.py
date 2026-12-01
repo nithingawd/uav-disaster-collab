@@ -54,7 +54,9 @@ def test_full_run_writes_logs_and_every_kpi(full_run):
     s = json.loads((d / "summary.json").read_text())
     for k in KPIS_43:
         assert s["kpis"][k] is not None, k
-    assert s["kpis"]["replanning_latency_s"]["n"] == s["counts"]["allocations"]
+    # one latency sample per replanning cycle; an escalated cycle allocates twice (ADR 0020)
+    assert s["kpis"]["replanning_latency_s"]["n"] == s["replanning"]["rounds"]
+    assert s["counts"]["allocations"] >= s["replanning"]["rounds"]
     ticks = pq.read_table(d / "ticks.parquet")
     assert ticks.num_rows == 13 * 5400
     assert (d / "events.jsonl").stat().st_size > 0 and (d / "plans.jsonl").stat().st_size > 0

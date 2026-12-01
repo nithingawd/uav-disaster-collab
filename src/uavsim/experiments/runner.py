@@ -74,6 +74,8 @@ COORD_COLUMNS = (
 )
 """Coordination and CBBA metrics (Phase 6): ``summary["coordination"]``, ``["cbba"]``
 (prefixed ``cbba_``) and the per-group latency maxima in ``summary["timing"]``."""
+REPLAN_COLUMNS = ("rounds", "escalations", "churn_mean", "churn_max", "moved_tasks")
+"""Replanning metrics (Phase 7): ``summary["replanning"]``, prefixed ``replan_``."""
 
 
 @dataclass(frozen=True)
@@ -186,6 +188,10 @@ def _simulate_one(args: tuple[Experiment, str, int, str]) -> dict[str, Any]:
     lat = k.get("replanning_latency_s") or {}
     row["latency_mean_s"] = lat.get("mean")
     row["latency_p95_s"] = lat.get("p95")
+    row["latency_max_s"] = lat.get("max")
+    rp = s.get("replanning", {})
+    for m in REPLAN_COLUMNS:
+        row[f"replan_{m}"] = rp.get(m)
     row["wall_s"] = s["timing"]["wall_s"]
     co, cb, tm = s.get("coordination", {}), s.get("cbba", {}), s["timing"]
     for m in COORD_COLUMNS:
@@ -290,12 +296,14 @@ def _fmt(x: float, digits: int = 3) -> str:
 def simulation_report(exp: Experiment, rows: list[dict[str, Any]]) -> str:
     """Markdown summary: mean [95% CI] per variant, and tests against the baseline."""
     lines = [f"# {exp.name}", "", f"Seeds: {len(exp.seeds)} ({exp.seeds[0]}..{exp.seeds[-1]})", ""]
-    cols = [*KPI_COLUMNS, *COUNT_COLUMNS, *COORD_COLUMNS, "latency_mean_s", "wall_s"]
+    replan = [f"replan_{m}" for m in REPLAN_COLUMNS]
+    lat = ["latency_mean_s", "latency_p95_s", "latency_max_s"]
+    cols = [*KPI_COLUMNS, *COUNT_COLUMNS, *COORD_COLUMNS, *replan, *lat, "wall_s"]
     lines += ["| metric | " + " | ".join(exp.variants) + " |", "|---|" + "---|" * len(exp.variants)]
     for c in cols:
         cells = []
         for v in exp.variants:
-            ci = bootstrap_ci([_num(r[c]) for r in rows if r["variant"] == v])
+            ci = bootstrap_ci([_num(r.get(c)) for r in rows if r["variant"] == v])
             cells.append(f"{_fmt(ci.mean)} [{_fmt(ci.lo)}, {_fmt(ci.hi)}]")
         lines.append(f"| {c} | " + " | ".join(cells) + " |")
     if exp.baseline is not None and exp.metrics:

@@ -1,0 +1,21 @@
+# Phase 7 (PRD 14 Phase 7, 9.8, 10.9; ADR 0020): dynamic replanning on the default scenario.
+# Reports replanning latency (KPI: <= 2 s centralized, <= 5 s decentralized) and churn
+# (acceptance: mean <= 20 % of the assigned tasks per replanning cycle).
+# Variants:
+#   - replanning: the replanning manager with busy-UAV replanning (local repair, escalated
+#     to a full replan);
+#   - idle_only: the same triggers, but only idle UAVs are replanned (the Phase 4-6
+#     behaviour, ADR 0010 Q2).
+# Run: uv run uavsim experiment --config configs/experiments/phase7_replanning.yaml
+name: phase7_replanning
+kind: simulate
+base_config: configs/default.yaml
+seeds: { start: 1, count: 10 }
+processes: 8
+baseline: idle_only
+metrics: { pwc: higher, critical_response_time_s: lower, energy_per_task_wh: lower }
+variants:
+  replanning:
+    replanning: { busy_replanning: true }
+  idle_only:
+    replanning: { busy_replanning: false }

@@ -74,6 +74,9 @@ class WorldSnapshot:
     # Extension (ADR 0013): the UAVs this snapshot is planned for (a coordination group);
     # ``None`` means every UAV with a ground-station link (centralized reach).
     planning_group: frozenset[str] | None = None
+    # Extension (ADR 0020): busy UAVs whose remaining plans this round may replace (their
+    # unstarted tasks are PENDING in ``tasks``).
+    replan_busy: frozenset[str] = frozenset()
 
     def to_record(self) -> dict[str, Any]:
         """Canonical JSON-serialisable form (sorted, no floating-point formatting)."""
@@ -285,7 +288,11 @@ class World:
             self._station_online_at.pop(p.station, None)
         elif et == EventType.STATION_MOVE:
             to = p.to
-            self._station(p.station).pos = Vec3(to[0], to[1], to[2] if len(to) == 3 else 0.0)
+            pos = Vec3(to[0], to[1], to[2] if len(to) == 3 else 0.0)
+            self._station(p.station).pos = pos
+            for task in self.tasks.values():  # pickups follow the truck (ADR 0019)
+                if task.pickup_station == p.station:
+                    task.pickup_location = pos
         elif et == EventType.COMM_BLACKOUT:
             if not self.cfg.world.comm.blackouts:
                 return
@@ -385,6 +392,7 @@ class World:
         plan_progress: Mapping[str, int] | None = None,
         planning_group: frozenset[str] | None = None,
         task_ids: frozenset[str] | None = None,
+        replan_busy: frozenset[str] = frozenset(),
     ) -> WorldSnapshot:
         """Immutable, isolated view of the current state.
 
@@ -411,6 +419,7 @@ class World:
             comm_graph=graph,
             plan_progress=MappingProxyType(dict(plan_progress or {})),
             planning_group=planning_group,
+            replan_busy=replan_busy,
         )
 
 

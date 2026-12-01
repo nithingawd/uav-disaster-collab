@@ -14,9 +14,10 @@ Each tick (``dt = sim.dt_s``), at time ``t``:
    repair it where it is blocked.
 4. Reflexes: lost link, emergency return (every ``agents.reflex_period_s``), collision
    avoidance.
-5. Replan if the trigger fires. A UAV is available, and something changed or
-   ``replanning.batch_interval_s`` passed (Phase 7 replaces this with the replanning
-   manager). Dispatch each changed UAV plan to a UAV that has a link to a ground station.
+5. Replan: the replanning manager (PRD 9.8, 10.9, ADR 0020) decides from the tick's
+   signals whether to run a cycle and which busy UAVs it may change (local repair,
+   escalated to a full replan). Dispatch each changed UAV plan to a UAV in a planning
+   group.
 6. Step every agent, then run the SAR sensor scans (which may spawn ``CONFIRM`` tasks).
    Then step the station bench chargers and the world (time, wind, hazards, comm graph).
 7. Record the tick.
@@ -28,8 +29,7 @@ the world's RNG factory. The same config and seed therefore give the same run.
 import dataclasses
 import math
 import time
-from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from collections.abc import Callable, Collection, Mapping
 from types import MappingProxyType
 from typing import Any
 
@@ -56,6 +56,7 @@ from uavsim.allocation.base import (
     AllocationContext,
     HazardAwareLegs,
     TaskAllocator,
+    capable,
     make_allocator,
 )
 from uavsim.allocation.validator import validate_plan
@@ -63,7 +64,12 @@ from uavsim.coordination.merge import AgentView, merge_plans
 from uavsim.coordination.modes import PlanningGroup, make_coordination
 from uavsim.coordination.relay_planner import plan_relays
 from uavsim.core.config import Config, fleet_uav_ids
-from uavsim.core.geometry import buffer_polygon, point_in_polygon, segment_intersects_prism
+from uavsim.core.geometry import (
+    buffer_polygon,
+    dist3,
+    point_in_polygon,
+    segment_intersects_prism,
+)
 from uavsim.core.types import (
     Capability,
     Event,
@@ -84,6 +90,8 @@ from uavsim.energy.stations import StationRuntime, StationScheduler
 from uavsim.logging.schemas import plan_record
 from uavsim.metrics.kpis import TaskLedger, latency_stats, pwc_now, task_kpis
 from uavsim.metrics.recorder import Recorder, StationSample, TickSample
+from uavsim.replanning.manager import ReplanningManager, weight_of
+from uavsim.replanning.stability import dwell_ok, frozen
 from uavsim.routing.base import make_planner
 from uavsim.routing.grid import VoxelGrid, hazard_key, nfz_in_window
 from uavsim.routing.navigator import Navigator
@@ -210,30 +218,6 @@ class TaskBook:
         return out
 
 
-@dataclass
-class ReplanTrigger:
-    """Phase 4 stand-in for the replanning manager (PRD 9.8, Phase 7).
-
-    Replan when a UAV is available and something changed, or every
-    ``batch_interval_s`` while one is available.
-    """
-
-    batch_interval_s: float
-    dirty: bool = True
-    last_t: float = -math.inf
-
-    def should_replan(self, t: float, any_available: bool) -> bool:
-        """True if an allocation should run now."""
-        if not any_available:
-            return False
-        return self.dirty or t - self.last_t >= self.batch_interval_s - 1e-9
-
-    def done(self, t: float) -> None:
-        """An allocation ran at ``t``."""
-        self.dirty = False
-        self.last_t = t
-
-
 class SimEngine:
     """Runs one simulation.
 
@@ -309,7 +293,9 @@ class SimEngine:
         self._cbba_meta: list[Mapping[str, Any]] = []
         self.ledger = TaskLedger()
         self.tasks = TaskBook(world, self.ledger, self._emit)
-        self.trigger = ReplanTrigger(cfg.replanning.batch_interval_s)
+        self.replanner = ReplanningManager(cfg.replanning)
+        self._last_dispatch: dict[str, float] = {}
+        self._round_kind = ""
         self.actx = AgentContext(
             cfg=cfg,
             model=model,
@@ -349,6 +335,8 @@ class SimEngine:
         self._wall_s = 0.0
         self._was_idle = {a.id: a.idle for a in self._order}
         self._last_connected: frozenset[str] = frozenset()
+        # Operator-grounded UAVs (US-05, ADR 0022): kept out of planning until released.
+        self.grounded: set[str] = set()
         for task in world.visible_tasks().values():
             self.ledger.observe(task)
 
@@ -372,7 +360,7 @@ class SimEngine:
         for task in w.visible_tasks().values():
             if task.id not in self.ledger.records:
                 self.ledger.observe(task)
-                self.trigger.dirty = True
+                self._note_task(task)
         self._sync_stations(t)
         for tid in self.tasks.expire(t):
             self._drop_task_work(tid, t, "expired")
@@ -386,14 +374,12 @@ class SimEngine:
             self._last_reflex = t
             for a in self._order:
                 if emergency_return(a, self.rctx, t) or escape_hazard(a, self.rctx, t):
-                    self.trigger.dirty = True
+                    self.replanner.signals.available = True
             self._reserve_checks(t)
         avoid_collisions(self._order, self.rctx, t)
         self._step_start_checks(t)
         self._plan_relays(t)
-        any_avail = any(a.interruptible() and a.id in grouped for a in self._order)
-        if self.trigger.should_replan(t, any_avail):
-            self._allocate(t)
+        self._replan(t)
 
         starts = {a.id: a.uav.pos for a in self._order}
         for a in self._order:
@@ -404,7 +390,7 @@ class SimEngine:
         self._record(starts)
         for a in self._order:
             if a.idle and not self._was_idle[a.id]:
-                self.trigger.dirty = True
+                self.replanner.signals.available = True
             self._was_idle[a.id] = a.idle
 
     # --- events -----------------------------------------------------------------------
@@ -420,26 +406,35 @@ class SimEngine:
             agent = self.agents[uid]
             if uid not in self._failed and not agent.stats.depleted:
                 self._failed.add(uid)
+                held = plan_task_ids(agent.plan, agent.step_idx)
                 agent.fail(t, str(e.payload.get("cause", "failure")))
-            self.trigger.dirty = True
+                sig = self.replanner.signals
+                sig.critical = True
+                sig.stake.update(held)
+                sig.reasons.add(str(et))
         elif et == EventType.TASK_CANCEL:
             tid = str(e.payload["task"])
             rec = self.ledger.records.get(tid)
             if rec is not None:
                 rec.cancelled = True
             self._drop_task_work(tid, t, "cancelled")
+        elif et == EventType.PRIORITY_CHANGE:
+            task = self.world.tasks.get(str(e.payload["task"]))
+            if task is not None:
+                self._note_task(task)
         elif et in (EventType.HAZARD_ADD, EventType.HAZARD_UPDATE, EventType.HAZARD_REMOVE):
             self._refresh_grid(t, hazards=True)
+            if et != EventType.HAZARD_REMOVE:
+                self._note_hazard(t, str(et))
         elif et == EventType.WIND_CHANGE:
             self._refresh_grid(t, wind=True)
-        self.trigger.dirty = True
 
     def _drop_task_work(self, task_id: str, t: float, reason: str) -> None:
         """Stop any agent whose current step works on (or flies to) ``task_id``."""
         for a in self._order:
             if a.alive and a.current_task_id() == task_id:
                 a.abort_plan(t, reason)
-                self.trigger.dirty = True
+                self.replanner.signals.available = True
 
     def _station_ok(self, station_id: str, hc: "HazardCheck | None" = None) -> bool:
         """False while a hazard covers the station: the station point within the planning
@@ -451,6 +446,13 @@ class SimEngine:
         hc = hc or self._hazard_check()
         return not any(hc.point(p) for p in self.navigator.pads(st))
 
+    def _picks_up_at(self, step: PlanStep, station_id: str) -> bool:
+        """``step`` loads a delivery whose pickup is ``station_id``."""
+        if step.kind != "PICKUP" or not step.target_id:
+            return False
+        task = self.world.tasks.get(step.target_id)
+        return task is not None and task.pickup_station == station_id
+
     def _sync_stations(self, t: float) -> None:
         """Copy station changes to the runtime and the planning scheduler.
 
@@ -461,8 +463,10 @@ class SimEngine:
             planned = self.scheduler.station(sid)
             usable = st.online and self._station_ok(sid, hc)
             moved = planned.pos != st.pos
-            changed = planned.online != usable or moved
-            self.stations.sync(st)
+            # The outage itself evicts the UAVs on its pads, even if a hazard had already
+            # taken the station out of planning (ADR 0021).
+            evicted = self.stations.sync(st)
+            changed = planned.online != usable or moved or bool(evicted)
             if not changed:
                 continue
             if planned.online != usable:
@@ -474,18 +478,31 @@ class SimEngine:
                 "STATION_STATE",
                 {"station": sid, "online": st.online, "usable": usable, "pos": list(st.pos)},
             )
-            self.trigger.dirty = True
+            sig = self.replanner.signals
+            sig.critical = True
+            sig.reasons.add("STATION_MOVE" if moved else "STATION_STATE")
             self._rebook(t)
             if usable and not moved:
                 continue
             for a in self._order:
-                if not a.alive or a.plan is None or (a.station_id == sid and a.phase != "travel"):
+                if not a.alive or a.plan is None:
                     continue
-                if any(
-                    s.kind in ("CHARGE", "SWAP") and s.target_id == sid
-                    for s in a.plan.steps[a.step_idx :]
+                if a.station_id == sid and a.phase != "travel":
+                    if not moved:  # landed at an offline station: replan or wait there
+                        sig.affected.add(a.id)
+                        continue
+                    # The truck leaves: it stops charging and sends its UAVs off with the
+                    # charge they have (ADR 0019).
+                    self._emit(t, "STATION_EVICT", {"uav": a.id, "station": sid})
+                    sig.stake.update(plan_task_ids(a.plan, a.step_idx))
+                    a.abort_plan(t, "station_moved")
+                    continue
+                steps = a.plan.steps[a.step_idx :]
+                if any(s.kind in ("CHARGE", "SWAP") and s.target_id == sid for s in steps) or (
+                    moved and any(self._picks_up_at(s, sid) for s in steps)
                 ):
                     was_rtb = a.rtb
+                    sig.stake.update(plan_task_ids(a.plan, a.step_idx))
                     a.abort_plan(t, "station_changed")
                     if was_rtb:
                         return_to_station(a, self.rctx, t, "emergency")
@@ -627,7 +644,7 @@ class SimEngine:
         self._emit(t, "ROUTE_ABORT", {"uav": a.id, "step": step_kind})
         a.abort_plan(t, "hazard")
         land_back(a, self.rctx, t)
-        self.trigger.dirty = True
+        self.replanner.signals.available = True
 
     def _repair(self, a: UAVAgent, pts: list[Vec3], hc: "HazardCheck", t: float) -> None:
         self._repairs += 1
@@ -640,7 +657,7 @@ class SimEngine:
             if goal is None or hc.point(goal):
                 self._abort_route(a, s.kind, t)
                 return
-            path = self.navigator.plan(a.uav.pos, goal, a.spec, t, a.uav.payload_kg)
+            path = self.navigator.repair(a.id, a.uav.pos, goal, a.spec, t, a.uav.payload_kg)
             if path is None:
                 self._abort_route(a, s.kind, t)
                 return
@@ -652,7 +669,7 @@ class SimEngine:
         cur = a.uav.pos
         for p in keep:
             if hc.segment(cur, p):
-                path = self.navigator.plan(cur, p, a.spec, t, a.uav.payload_kg)
+                path = self.navigator.repair(a.id, cur, p, a.spec, t, a.uav.payload_kg)
                 if path is None:
                     continue
                 new.extend(path.waypoints[1:])
@@ -704,7 +721,7 @@ class SimEngine:
             )
             if moved:
                 self._mode_switches += 1
-                self.trigger.dirty = True
+                self.replanner.signals.mode_switch = True
                 self._emit(t, "MODE_SWITCH", {"uavs": moved})
                 back = [u for u in moved if kind[u] == "gcs"]
                 if back and self.coord.name == "hybrid":
@@ -814,7 +831,8 @@ class SimEngine:
             )
         if new:
             self._relay_next += len(new)
-            self.trigger.dirty = True
+            for task in new:
+                self._note_task(task)
 
     def _allocator_for(self, name: str) -> TaskAllocator:
         alloc = self._allocators.get(name)
@@ -823,21 +841,206 @@ class SimEngine:
             self._allocators[name] = alloc
         return alloc
 
-    def _allocate(self, t: float) -> None:
-        """One allocation per planning group (ADR 0013 D5)."""
-        self._allocations += 1
-        self.trigger.done(t)
+    # --- replanning (PRD 9.8, 10.9; ADR 0020) ------------------------------------------
+
+    def _note_task(self, task: Task) -> None:
+        """A task appeared or changed priority: urgent tasks replan now, others batch."""
+        if not self.tasks.is_open(task.id):
+            return
+        sig = self.replanner.signals
+        if task.priority >= self.cfg.replanning.urgent_priority:
+            sig.urgent.add(task.id)
+            sig.reasons.add("TASK_URGENT")
+        else:
+            sig.low = True
+            sig.new_low.add(task.id)
+
+    def _note_hazard(self, t: float, reason: str) -> None:
+        """A hazard appeared or changed: a critical event if it touches a planned path."""
+        hc = self._hazard_check()
+        if hc.empty:
+            return
+        sig = self.replanner.signals
+        for a in self._order:
+            if not a.alive or a.plan is None or self._reflex_plan(a):
+                continue
+            pts = [a.uav.pos, *a.route]
+            for st in a.plan.steps[a.step_idx + 1 :]:
+                pts.extend(st.waypoints)
+            if any(hc.segment(pts[i], pts[i + 1]) for i in range(len(pts) - 1)):
+                sig.critical = True
+                sig.affected.add(a.id)
+                sig.stake.update(plan_task_ids(a.plan, a.step_idx))
+                sig.reasons.add(reason)
+
+    def _replan(self, t: float) -> None:
+        """Collect the per-UAV signals and let the manager run a cycle."""
+        sig = self.replanner.signals
+        for a in self._order:
+            if a.take_deviation():
+                sig.repair.add(a.id)
+                sig.reasons.add("DEVIATION")
+        sig.low = sig.low or any(
+            k.status == TaskStatus.PENDING for k in self.world.visible_tasks().values()
+        )
+        rec = self.replanner.step(t, self)
+        if rec is None:
+            return
+        self.rec.latency(rec.latency_s)
+        self._emit(
+            t,
+            "REPLAN",
+            {
+                "kind": rec.kind,
+                "escalated": rec.escalated,
+                "busy": rec.busy,
+                "moved": rec.moved,
+                "assigned": rec.assigned,
+                "reasons": list(rec.reasons),
+            },
+        )
+
+    def ground(self, uav_id: str) -> bool:
+        """Operator ground/recall (US-05): drop the UAV's plan, fly it to a station and
+        keep it out of planning until ``release``. Its tasks are replanned at once.
+        False if the UAV is failed or already grounded."""
+        a = self.agents[uav_id]
+        if not a.alive or uav_id in self.grounded:
+            return False
+        t = self.world.t
+        self.grounded.add(uav_id)
+        sig = self.replanner.signals
+        sig.critical = True
+        sig.reasons.add("OPERATOR_GROUND")
+        if a.plan is not None:
+            sig.stake.update(plan_task_ids(a.plan, a.step_idx))
+        self._emit(t, "UAV_GROUNDED", {"uav": uav_id})
+        if a.airborne:
+            return_to_station(a, self.rctx, t, "operator")
+        elif a.plan is not None:
+            a.abort_plan(t, "operator")
+        return True
+
+    def release(self, uav_id: str) -> None:
+        """Give a grounded UAV back to the planner."""
+        if uav_id in self.grounded:
+            self.grounded.discard(uav_id)
+            self._emit(self.world.t, "UAV_RELEASED", {"uav": uav_id})
+            self.replanner.signals.available = True
+
+    def replannable(self, t: float) -> frozenset[str]:
+        """Busy UAVs whose plans may be replaced now (``stability``)."""
+        grouped = {u for g in self._groups for u in g.uav_ids}
+        out = set()
+        for a in self._order:
+            if a.plan is None or a.interruptible() or a.id not in grouped:
+                continue
+            if a.id in self.grounded:
+                continue
+            s = a.step
+            down = (
+                s is not None
+                and s.kind in ("CHARGE", "SWAP")
+                and s.target_id in self.world.stations
+                and not self.world.stations[s.target_id].online
+            )
+            if frozen(a, self._task_status, self._reflex_plan(a), down):
+                continue
+            if down or dwell_ok(a.id, t, self._last_dispatch, self.cfg.replanning.min_dwell_s):
+                out.add(a.id)
+        return frozenset(out)
+
+    def _task_status(self, task_id: str) -> TaskStatus | None:
+        task = self.world.tasks.get(task_id)
+        return None if task is None else task.status
+
+    def nearest_capable(
+        self, task_ids: Collection[str], k: int, among: frozenset[str]
+    ) -> frozenset[str]:
+        """Up to ``k`` nearest capable UAVs of ``among`` for each task."""
+        out: set[str] = set()
+        for tid in sorted(task_ids):
+            task = self.world.tasks.get(tid)
+            if task is None or k <= 0:
+                continue
+            cands = sorted(
+                (dist3(a.uav.pos, task.location), a.id)
+                for a in self._order
+                if a.id in among and capable(a.spec, task)
+            )
+            out.update(uid for _, uid in cands[:k])
+        return frozenset(out)
+
+    def held_tasks(self, uav_ids: Collection[str]) -> frozenset[str]:
+        """Open tasks in the remaining plans of ``uav_ids``."""
+        out: set[str] = set()
+        for uid in uav_ids:
+            a = self.agents[uid]
+            out.update(j for j in plan_task_ids(a.plan, a.step_idx) if self.tasks.is_open(j))
+        return frozenset(out)
+
+    def owners(self) -> dict[str, str]:
+        """Task -> UAV for every open, assigned task whose UAV is alive."""
+        return {
+            tid: uid
+            for tid, uid in self.tasks.owner.items()
+            if self.agents[uid].alive and self.tasks.is_open(tid)
+        }
+
+    def task_weight(self, task_id: str) -> float:
+        """Priority weight of an open task (0 once closed)."""
+        task = self.world.tasks.get(task_id)
+        if task is None or not self.tasks.is_open(task_id):
+            return 0.0
+        return weight_of(task.priority, self.cfg.allocation.priority_weight_base)
+
+    def run_round(self, t: float, busy: frozenset[str], kind: str) -> bool:
+        """One allocation per planning group (ADR 0013 D5). The ``busy`` UAVs' remaining
+        plans are offered to the allocator (ADR 0020): in the snapshot their unstarted
+        tasks are ``PENDING`` and the UAVs are available. False if no UAV could be
+        planned."""
         progress = {a.id: a.progress for a in self._order}
-        total = 0.0
-        for g in self._groups:
-            snap = self.world.snapshot(progress, planning_group=g.uav_ids, task_ids=g.task_ids)
+        # Re-partition the tasks: implicit relays planned and tasks released by a merge
+        # since ``_update_groups`` must be in this round, not wait for the next one.
+        pos = {a.id: a.uav.pos for a in self._order if a.alive}
+        w = self.world
+        self._groups = self.coord.groups(w.comm_graph, w.visible_tasks(), self._dark, pos)
+        ready = ({a.id for a in self._order if a.interruptible()} | set(busy)) - self.grounded
+        groups = [g for g in self._groups if ready & g.uav_ids]
+        if not groups:
+            return False
+        self._allocations += 1
+        self._round_kind = kind
+        for g in groups:
+            mine = busy & g.uav_ids
+            released: set[str] = set()
+            for uid in mine:
+                a = self.agents[uid]
+                released.update(plan_task_ids(a.plan, a.step_idx))
+            ids = g.task_ids if g.task_ids is None else g.task_ids | released
+            snap = self.world.snapshot(
+                progress,
+                planning_group=g.uav_ids - self.grounded,
+                task_ids=ids,
+                replan_busy=mine,
+            )
+            for tid in released:
+                task = snap.tasks.get(tid)
+                if task is not None and task.status == TaskStatus.ASSIGNED:
+                    task.status = TaskStatus.PENDING
             if self.cfg.coordination.relay_role:
                 snap = _relay_role_view(snap)
-            total += self._allocate_group(t, g, snap)
-        self.rec.latency(total)
+            self._allocate_group(t, g, snap, mine)
+        return True
 
-    def _allocate_group(self, t: float, g: PlanningGroup, snap: WorldSnapshot) -> float:
-        """Allocate and dispatch one group's plan; return the allocation's wall time."""
+    def _allocate_group(
+        self, t: float, g: PlanningGroup, snap: WorldSnapshot, busy: frozenset[str]
+    ) -> float:
+        """Allocate and dispatch one group's plan; return the allocation's wall time.
+
+        A ``busy`` UAV the allocator gave no new plan keeps its plan unless another UAV
+        took one of its tasks: then its plan is aborted (it becomes available).
+        """
         prev = self.current_plan()
         t0 = time.perf_counter()
         plan = self._allocator_for(g.algorithm).allocate(snap, prev, self.oracle, self.energy)
@@ -850,6 +1053,20 @@ class SimEngine:
         changed = [
             uid for uid, up in sorted(plan.uav_plans.items()) if up is not prev.uav_plans.get(uid)
         ]
+        taken = {tid for uid in changed for tid in plan_task_ids(plan.uav_plans[uid])}
+        stale = sorted(
+            uid
+            for uid in busy - set(changed)
+            if (a := self.agents[uid]).plan is not None
+            and taken & set(plan_task_ids(a.plan, a.step_idx))
+        )
+        if stale:
+            plan = dataclasses.replace(
+                plan, uav_plans={k: v for k, v in plan.uav_plans.items() if k not in stale}
+            )
+            for uid in stale:
+                self._emit(t, "PLAN_DROPPED", {"uav": uid, "reason": "tasks_reassigned"})
+                self.agents[uid].abort_plan(t, "reassigned")
         if self.validate_plans and changed:
             for v in validate_plan(
                 plan, snap, self.energy, only=changed, hazards=self.world.hazards
@@ -889,6 +1106,7 @@ class SimEngine:
 
     def _dispatch(self, a: UAVAgent, up: UAVPlan, t: float, algorithm: str) -> None:
         a.dispatch(up, t)
+        self._last_dispatch[a.id] = t
         # Commit the plan's charge and swap stops to the planning reservation table
         # (PRD 10.4); queue-aware planning reads it, the other policies ignore it.
         self.scheduler.book_plan(a.id, up.steps, self.energy.battery(a.spec), t)
@@ -915,7 +1133,7 @@ class SimEngine:
                 w.add_task(task)
                 self.ledger.observe(task)
                 self._confirm_spawned += 1
-                self.trigger.dirty = True
+                self._note_task(task)
                 self._emit(
                     t + self.dt, "TASK_SPAWNED", {"task": task.id, "uav": a.id, "zone": zone.id}
                 )
@@ -1018,6 +1236,7 @@ class SimEngine:
             "plans_dispatched": self._dispatches,
             "invalid_plans": self._invalid_plans,
             "route_repairs": self._repairs,
+            "repair_searches": self.navigator.repair_calls,
             "station_visits": len(waits),
             "energy_total_wh": energy,
             "airborne_s": airborne,
@@ -1063,6 +1282,7 @@ class SimEngine:
             "kpis": kpis,
             "coordination": coordination,
             "cbba": _cbba_summary(self._cbba_meta),
+            "replanning": self.replanner.summary(),
             "kpi_extras": extra,
             "counts": counts,
             "per_uav": per_uav,
@@ -1124,7 +1344,7 @@ class HazardCheck:
         self.fires: list[tuple[float, float, float]] = []
         for f in hazards.fires.values():
             w = wind_at(Vec3(f.cx, f.cy, 0.0))
-            spread = (f.growth_mps + f.drift_factor * math.hypot(w.x, w.y)) * horizon_s
+            spread = f.spread_m(horizon_s, math.hypot(w.x, w.y))
             self.fires.append((f.cx, f.cy, f.radius_m + buffer_m + spread))
         self.nfzs = [
             (buffer_polygon(n.footprint, buffer_m), n.z_min - buffer_m, n.z_max + buffer_m)

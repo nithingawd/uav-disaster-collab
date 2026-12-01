@@ -121,3 +121,10 @@ UAV then flies straight out, and no planner can avoid them.
    caveat). A longer time limit or a tighter model would make the gap a true bound.
 6. Carried over: relay windows longer than endurance (ADR 0010 Q1, Phase 6), and DELIVERY
    completion is low for every allocator (about 16–26%).
+
+## Note (2026-11-30): reports rerun
+
+`reports/phase5/acceptance` and `reports/phase5/gap` were rerun after the Phase 6
+follow-up changes, including ADR 0014 (the reward is discounted from the earliest start,
+not from release). The numbers in those reports are the current ones. See
+`docs/progress/phase-6.md`, "Follow-up changes after the Phase 6 commit".

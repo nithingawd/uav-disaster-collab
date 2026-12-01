@@ -82,6 +82,10 @@ class TaskAllocator(ABC):
 
 
 AllocatorFactory = Callable[[AllocationContext], TaskAllocator]
+Coverage = tuple[tuple[Vec3, ...], float]
+CoverageCache = dict[tuple[str, str], tuple[Coverage | None, tuple[str, int]]]
+"""(task id, UAV class) -> (sweep and coverage fraction, grid key it was built on)."""
+
 _REGISTRY: dict[str, AllocatorFactory] = {}
 
 
@@ -152,7 +156,8 @@ def available_uavs(
     """UAVs a centralized allocator may (re)plan now, in id order.
 
     A UAV is available if it is alive, linked to a ground station and either has nothing
-    left to do or is charging / queued as the last step of its plan (an optional top-up).
+    left to do, is charging / queued as the last step of its plan (an optional top-up), or
+    is one of the snapshot's ``replan_busy`` UAVs (ADR 0020).
     """
     out: list[str] = []
     for uid in sorted(snapshot.uavs):
@@ -162,7 +167,8 @@ def available_uavs(
         up = prev_plan.uav_plans.get(uid) if prev_plan is not None else None
         k = snapshot.plan_progress.get(uid, 0)
         if (
-            up is None
+            uid in snapshot.replan_busy
+            or up is None
             or k >= len(up.steps)
             or (
                 k == len(up.steps) - 1
@@ -228,8 +234,7 @@ class PlanBuilder:
         oracle: CostOracle,
         energy: EnergyManager,
         snapshot: WorldSnapshot,
-        coverage_cache: dict[tuple[object, ...], tuple[tuple[Vec3, ...], float] | None]
-        | None = None,
+        coverage_cache: CoverageCache | None = None,
     ) -> None:
         self.ctx = ctx
         self.cfg = ctx.cfg
@@ -255,12 +260,12 @@ class PlanBuilder:
         """
         grid = self.nav.grid
         hz = grid.hazards
+        ahead = max(0.0, self.t - hz.t) + self.cfg.sim.grid_refresh_s
         spread = 0.0
         for f in hz.fires.values():
             w = grid.wind_at(Vec3(f.cx, f.cy, float(grid.z_levels[0])))
-            spread = max(spread, f.growth_mps + f.drift_factor * math.hypot(w.x, w.y))
-        ahead = max(0.0, self.t - hz.t) + self.cfg.sim.grid_refresh_s
-        buf = self.cfg.routing.hazard_buffer_m + spread * ahead
+            spread = max(spread, f.spread_m(ahead, math.hypot(w.x, w.y)))
+        buf = self.cfg.routing.hazard_buffer_m + spread
         # bounding-box prefilter: the exact (shapely) check runs only near a hazard
         x0, x1 = min(p.x for p in pts) - buf, max(p.x for p in pts) + buf
         y0, y1 = min(p.y for p in pts) - buf, max(p.y for p in pts) + buf
@@ -374,11 +379,16 @@ class PlanBuilder:
         return self.nav.task_point(p)
 
     def coverage_route(self, spec: UAVSpec, task: Task) -> tuple[tuple[Vec3, ...], float] | None:
-        """Single-UAV coverage route and its coverage fraction (cached per hazard state)."""
+        """Single-UAV coverage route and its coverage fraction. Cached per task and class
+        while the sweep still clears the live hazards; a failed build is retried once the
+        grid has changed (ADR 0020)."""
         grid = self.nav.grid
-        key = (task.id, spec.cls, grid.key)
-        if key in self._coverage:
-            return self._coverage[key]
+        key = (task.id, spec.cls)
+        hit = self._coverage.get(key)
+        if hit is not None:
+            res, built_on = hit
+            if built_on == grid.key or (res is not None and self.sweep_clear(res[0])):
+                return res
         assert task.geometry is not None
         cov = self.cfg.routing.coverage
         alt, _, fp = coverage_params(task.type, spec, cov)
@@ -401,7 +411,7 @@ class PlanBuilder:
         else:
             pts = plan.routes[0].waypoints
             result = (pts, plan.coverage_fraction()) if len(pts) >= 2 else None
-        self._coverage[key] = result
+        self._coverage[key] = (result, grid.key)
         return result
 
     # --- checks -----------------------------------------------------------------------
@@ -474,7 +484,9 @@ class PlanBuilder:
             est = self.oracle.fast(s, a, b, t, p_kg)
             return SegmentCost(est.energy_wh, est.time_s)
 
-        report = self.energy.with_leg_cost(leg).is_feasible(uav, [v.seq for v in visits], self.t)
+        report = self.energy.with_leg_cost(leg, keep_home_legs=True).is_feasible(
+            uav, [v.seq for v in visits], self.t
+        )
         if check and not report.feasible:
             return None
         if len(report.steps) < len(visits):

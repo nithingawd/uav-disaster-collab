@@ -523,8 +523,12 @@ class CBBAAllocator(RouteAllocator):
         scorer = RouteScorer(kit, routes, tasks, self.charging, self.is_rejected)
         members = set(planning_reach(snap)) | set(routes)
         graph = consensus_graph(snap.comm_graph, members)
+        # Groups of one tick are disjoint, so the first bidder tells them apart. Whole-second
+        # times keep their old key; others get milliseconds, so two rounds in the same
+        # second (``sim.dt_s`` < 1) never share a drop stream.
         first = min(routes) if routes else "none"
-        rng = RNGFactory(cfg.sim.seed).stream(f"cbba_messages:{snap.t:.0f}:{first}")
+        tk = f"{snap.t:.0f}" if snap.t == int(snap.t) else f"{snap.t:.3f}"
+        rng = RNGFactory(cfg.sim.seed).stream(f"cbba_messages:{tk}:{first}")
         cb = cfg.allocation.cbba
         hooks = self.hooks(kit, scorer)
         res = run_cbba(

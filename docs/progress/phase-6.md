@@ -48,7 +48,7 @@ acceptance). The algorithms are described in `docs/algorithms.md` §7.
 | Criterion | Result | Evidence |
 |---|---|---|
 | No double assignment after convergence in 1,000 random instances (connected graph) | **Met.** Both property tests pass and also assert full consensus (`agreed`) | `tests/property/test_cbba_conflict_free_property.py::test_cbba_conflict_free_property`, `::test_warped_cbba_conflict_free_property` |
-| Full connectivity: EA-CBBA ≥ 90 % of centralized EAI PWC | **Met.** Ratio 1.026 [1.003, 1.048]: 0.601 vs 0.586 | `reports/phase6/full_connectivity/report.md` (`ea_cbba_vs_eai`) |
+| Full connectivity: EA-CBBA ≥ 90 % of centralized EAI PWC | **Met.** Ratio 1.029 [1.005, 1.053]: 0.606 vs 0.589. 0 collisions and 0 depletions in all 90 runs | `reports/phase6/full_connectivity/report.md` (`ea_cbba_vs_eai`) |
 | `comm_blackout`: hybrid ≥ 80 % of no-blackout centralized PWC, zero depletions | **Met.** Ratio 0.960 [0.933, 0.991]: 0.567 vs 0.591. 0 depletion events in every run of every variant | `reports/phase6/comm_blackout/report.md` (`hybrid_vs_central`) |
 | Relay planning measurably increases connectivity | **Met.** 0.812 vs 0.791 (+0.021, 20/4 seeds, Holm p = 0.0041) | same report, `hybrid_blackout` vs `hybrid_blackout_norelay` |
 
@@ -77,7 +77,7 @@ Notes:
 
 | Run | Rounds mean / max | Messages per run | Converged | Safety-pass resolutions | Max decentralized latency |
 |---|---|---|---|---|---|
-| Full connectivity, EA-CBBA | 25.7 / 35.4 | 315 k | 1.000 | 0 | n/a (GCS group) |
+| Full connectivity, EA-CBBA | 24.7 / 35.2 | 268 k | 1.000 | 0 | n/a (GCS group) |
 | Blackout, decentralized | 22.8 / 102 | 341 k | 0.999 | 0 | 1.41 s |
 | Blackout, hybrid + relays | 9.8 / 49 | 32 k | 1.000 | 0 | 1.16 s |
 
@@ -112,38 +112,49 @@ All are recorded in ADR 0013:
 - The default `coordination.mode` is now `hybrid`. Phase 5 experiment files are pinned to
   `centralized` with no relay features.
 
+## Follow-up changes after the Phase 6 commit (ADRs 0014–0018)
+
+Made while rerunning the reports, 2026-11-30 to 2026-12-01. Each has a test that failed
+before the fix. All Phase 5 and Phase 6 reports were rerun after the last one, and the
+numbers above are from that rerun.
+
+| ADR | Change | Fixes |
+|---|---|---|
+| 0014 | The reward is discounted from the earliest start `max(release, window start)`, not from release. Only windowed tasks (RELAY) are affected. | Implicit relays were declined (former open issue 1). |
+| 0015 | Collision avoidance predicts each UAV along its route. Take-offs away from a station are spaced 10 s apart. An avoiding UAV pauses its climb or descent. | The 2 `central_blackout` collisions (seeds 9, 28; former open issue 2). |
+| 0016 | A station is unusable for planning if any of its pads fails the execution route check. | A plan, abort, replan loop that ended in a collision (`hybrid_blackout_plain` seed 1). |
+| 0017 | The other UAV of a conflict holds a vertical leg that closes on the avoiding UAV. | A landing UAV descended onto an avoiding one (seed 10, Phase 5 acceptance and `central_noblackout`). |
+| 0018 | (a) That hold applies only when the avoider steps away from the other UAV. (b) The hazard escape also fires after a finished plan, not only with no plan. | (a) A collision when the avoider had to step toward the held UAV (full connectivity CBBA seed 9). (b) A UAV left hovering inside a new fire until it depleted (full connectivity CBBA seed 11). |
+
+## Fixes before Phase 7 (2026-12-01)
+
+These fixes change run behaviour. The report numbers above predate them; the Phase 5 and
+Phase 6 reports were not rerun (the gates passed with wide margins) and will be refreshed
+as the Phase 7 baseline.
+
+After the fixes: `pytest -q` **616 passed** in 16 min 15 s; ruff and mypy clean.
+
+
+| Issue | Fix | Tests |
+|---|---|---|
+| 7 Mobile station move | ADR 0019 (user decision): UAVs on the truck's pads are evicted with the charge they have and replanned. DELIVERY pickups at the truck follow it (`Task.pickup_station`), and plans with a pending pickup there are aborted. The item cache keys on the pickup point. | `test_station_move_evicts_uavs_on_its_pads`, `test_station_move_aborts_a_pending_pickup_there`, `test_station_move_leaves_unrelated_plans_alone`, `test_delivery_pickup_follows_a_moved_station` |
+| 8 Fire `max_radius_m` | `FireHazard.spread_m` caps growth at the max radius; used by `HazardCheck` and `RouteKit.sweep_clear`. | `test_fire_spread_margin_stops_at_max_radius` |
+| 6 Flaky `milp_exact` validator test | Root cause: in the exact build, the reserve's home leg reused the exact planned leg when the next stop was a charge at that station; the validator uses the fast estimate, which is up to 10.6 Wh higher (HEAVY). The MILP packs reserves tightly enough to hit it. The exact build now keeps the planning manager's home legs (`with_leg_cost(..., keep_home_legs=True)`). | `test_exact_legs_keep_the_reserve_home_leg` |
+| 5 Minor findings | Groups are re-partitioned right before allocation (IREL and merge-released tasks join the same tick). A losing EA-CBBA agent books only stops with priority over its own (`prior_owners`). `ReservationConsensus.size` counts the agent's own stops. The CBBA drop-stream key separates sub-second rounds. A round with no groups records no latency sample. | `test_loser_books_only_the_stops_with_priority`, `test_reservation_payload_size_counts_own_and_learned_stops` |
+
 ## Open issues
 
-1. **Relay reward discount (human decision needed).** The PRD 8.3 reward is discounted
-   from `release_time`. An implicit relay cannot start until its window opens 10–20 min
-   later, so under the experiment weights a feasible 900 s shift scores below zero and is
-   declined (0.8 of 5 relays served). Discounting from `max(release, window start)`
-   would fix this. However, it changes the objective for every time-windowed task,
-   including the Phase 5 REL-03.
-2. **Collisions in `central_blackout` (2 of 30 runs).** These are centralized-mode
-   (Phase 3–4) safety mechanisms exposed by the busier blackout scenario, not Phase 6 code.
-   - Seed 28: HEAVY-03 and SCOUT-02 take off together 25 m apart onto crossing legs. The
-     constant-velocity avoidance look-ahead sees the conflict one tick before contact.
-   - Seed 9: SCOUT-04, hovering on a task, is the lower id and should descend, but it
-     climbs while SCOUT-05 climbs along its route through it.
-   - The 150 other blackout runs, all full-connectivity runs and all Phase 5 runs had no
-     collisions. A fix is needed before Phase 7 relies on dense replanning.
-3. **Cold EA-CBBA round 6.2 s** exceeds the 5 s latency KPI. The first round of a run
-   builds coverage and items; warm rounds take 2.4 s.
-4. **`relay_role` costs throughput.** Two UAVs stop flying surveys (hybrid PWC 0.567 vs
-   0.590 plain). Revisit once relays are actually served (issue 1).
-5. **Information model (I5).** A frozen per-group task view, as of the last GCS contact,
+1. **Cold EA-CBBA round 6.2 s** exceeds the 5 s latency KPI. The first round builds the
+   coverage sweeps (about 2.4 s) and task items; warm rounds take 2.4 s. Moved to Phase 7,
+   whose acceptance requires a valid plan within the latency KPI after every scripted
+   event.
+2. **`relay_role` costs throughput.** Two UAVs stop flying surveys.
+3. **Information model (I5).** A frozen per-group task view, as of the last GCS contact,
    would make the duplicate-claim guard and the merge do real work.
-6. `central_blackout` seed 30 had 2 plans rejected by the validator ("GOTO crosses a
-   hazard"). The validator caught them, so they were never flown.
-7. Deferred minor findings from the final review:
-   - IREL tasks created after the groups are computed can wait up to
-     `batch_interval_s`.
-   - Tasks released by a merge bypass the partition for one tick.
-   - `ReservationConsensus` books all known stops, not only earlier ones.
-   - `ReservationConsensus.size` under-counts bytes.
-   - The CBBA message RNG key can repeat for two groups that share the same smallest id
-     in the same second.
-   - An allocation round with no groups records a 0.0 latency sample.
-8. Carried over from Phase 5: the PWC target of ≥ 0.90 is not met by any allocator, and
+4. `central_blackout` plans rejected by the validator ("GOTO crosses a hazard"). The
+   validator caught them, so they were never flown.
+5. The Phase 3 4D deconfliction (ADR 0007) is still not used at dispatch. Separation in
+   flight relies on the reflexes only (Phase 7 replanning).
+6. **A mutual vertical hold only postpones a conflict** (ADR 0018). No unsafe case is known.
+7. Carried over from Phase 5: the PWC target of ≥ 0.90 is not met by any allocator, and
    scripted relays longer than endurance are still unserved (ADR 0010 Q1).

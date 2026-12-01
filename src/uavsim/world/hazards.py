@@ -45,6 +45,14 @@ class FireHazard:
         """Current plume footprint."""
         return circle(self.cx, self.cy, self.radius_m)
 
+    def spread_m(self, dt: float, wind_speed: float) -> float:
+        """Upper bound on how far the plume edge moves in ``dt``: growth (stopped at
+        ``max_radius_m``) plus wind drift."""
+        grow = self.growth_mps * dt
+        if self.max_radius_m is not None:
+            grow = min(grow, max(0.0, self.max_radius_m - self.radius_m))
+        return grow + self.drift_factor * wind_speed * dt
+
     def step(self, dt: float, wind: Vec3) -> None:
         """Grow and drift by one step."""
         self.radius_m += self.growth_mps * dt
