@@ -66,27 +66,36 @@ describe("App", () => {
 
   it("grounds a UAV only after confirmation and offers undo", async () => {
     load();
-    const fetch = vi.fn(async () =>
-      Response.json({
-        id: "G1",
-        action: "ground",
-        subject: "X",
-        undo_until_wall_s: Date.now() / 1000 + 10,
-      }),
+    const fetch = vi.fn(async (req: Request) =>
+      req.url.endsWith("/plan")
+        ? Response.json({ t: 0, uavs: [] })
+        : Response.json({
+            id: "G1",
+            action: "ground",
+            subject: "X",
+            undo_until_wall_s: Date.now() / 1000 + 10,
+          }),
     );
     vi.stubGlobal("fetch", fetch);
+    const groundCalls = () =>
+      (fetch.mock.calls as unknown as [Request][]).filter(([r]) => r.url.includes("/ground"));
     const confirm = vi
       .spyOn(window, "confirm")
       .mockReturnValueOnce(false)
       .mockReturnValueOnce(true);
     render(<App autoConnect={false} />);
-    const ground = () => within(screen.getByTestId("fleet-view")).getAllByText("Ground")[0]!;
+    // Ground lives on the selected UAV's course card
+    fireEvent.click(
+      within(screen.getByTestId("fleet-view")).getByRole("button", { name: base.uavs[0]!.id }),
+    );
+    const ground = () =>
+      within(screen.getByTestId("course")).getByRole("button", { name: "Ground" });
     fireEvent.click(ground());
-    expect(fetch).not.toHaveBeenCalled();
+    expect(groundCalls()).toHaveLength(0);
     fireEvent.click(ground());
     expect(confirm).toHaveBeenCalledTimes(2);
     expect(await within(screen.getByTestId("pending")).findByText(/Undo/)).toBeInTheDocument();
-    const req = (fetch.mock.calls[0] as unknown as [Request])[0];
-    expect(req.url).toContain(`/uavs/${base.uavs[0]!.id}/ground`);
+    expect(groundCalls()).toHaveLength(1);
+    expect(groundCalls()[0]![0].url).toContain(`/uavs/${base.uavs[0]!.id}/ground`);
   });
 });

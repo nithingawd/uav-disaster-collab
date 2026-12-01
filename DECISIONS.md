@@ -27,3 +27,34 @@ ones the user should double-check.
   space, size and motion. `design/theme.ts` writes them as CSS variables. The chart tokens
   for print are light-theme inks (figures brief §3).
 - Reverse: edit `tokens.json`. No component holds a raw value.
+
+## D5. Default theme
+- Question: which theme does a first visit open in?
+- Options: the OS preference, or always dark.
+- Choice: **dark** until the operator switches (the choice is remembered in localStorage).
+- Why: the approved brief is dark first, for night operations in dim tents. Headless and
+  daylight browsers report "light", which put the anchor theme second.
+- Reverse: `initialTheme()` in `frontend/src/state/store.ts` → return `preferredTheme()`.
+
+## D6. A fifth tab, "Mission" **[CHECK]**
+- Question: where do KPIs, comm components and the event log live? The brief lists four
+  tabs (Fleet, Tasks, Energy, Replans).
+- Options: squeeze them into Energy or Replans, or add a Mission tab.
+- Choice: **a Mission tab** (KPIs, wind, comm components per group, event log with Jump in
+  replay).
+- Why: they serve neither the energy nor the replan question, and the event log needs
+  room for jump-to-event (operator check 7).
+- Reverse: drop `"mission"` from `TABS` in `store.ts` and move `MissionView`.
+
+## D7. Ground / Release on the course card
+- Choice: the ground and release actions moved from every fleet row to the selected UAV's
+  course card (brief §6: the course card carries the ground and recall actions).
+- Why: one destructive button per screen instead of 13; the operator acts on the UAV they
+  are looking at. Confirmation and the 10 s undo are unchanged.
+
+## D8. Map pattern scale and quiet buildings
+- Choice: fill patterns repeat at `size.map.pattern-scale` = 8 (they repeat in metres);
+  buildings use a fill one step off the ground with no outline.
+- Why: at scale 1 the patterns rendered as flat fills, and outlined buildings (5,620 of
+  them) overpowered hazards and plans ("quiet when nominal").
+- Reverse: `tokens.json` `size.map.pattern-scale` and the building inks.

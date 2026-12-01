@@ -6,10 +6,12 @@ import {
   streamUrl,
   type ActionResult,
   type Delta,
+  type Plan,
   type State,
   type WorldStatic,
 } from "../api/client";
 import { applyDelta } from "./delta";
+import type { ThemeName } from "../design/theme";
 
 /** Data older than this is marked stale (PRD 21.4 item 6). Stream default is 5 Hz. */
 export const STALE_AFTER_MS = 3000;
@@ -52,7 +54,16 @@ export interface ConsoleSnapshot {
   /** Undoable actions still inside their undo window. */
   pending: ActionResult[];
   error: string | null;
+  theme: ThemeName;
+  tab: Tab;
+  /** Latest `GET /plan` (live and replay; fixtures have none). */
+  plan: Plan | null;
+  /** Operator-added task ids not yet in the stream (they arrive on the next sim tick). */
+  submitted: string[];
 }
+
+export const TABS = ["fleet", "tasks", "energy", "replans", "mission"] as const;
+export type Tab = (typeof TABS)[number];
 
 const initial: ConsoleSnapshot = {
   state: null,
@@ -67,6 +78,10 @@ const initial: ConsoleSnapshot = {
   draftPos: ["", ""],
   pending: [],
   error: null,
+  theme: "dark",
+  tab: "fleet",
+  plan: null,
+  submitted: [],
 };
 
 let snap: ConsoleSnapshot = initial;
@@ -98,7 +113,7 @@ export function useConsole<T>(select: (s: ConsoleSnapshot) => T): T {
 
 /** Age of the data in ms, or null before the first message. */
 export function dataAgeMs(s: ConsoleSnapshot, nowMs: number): number | null {
-  return s.lastMsgMs === null ? null : nowMs - s.lastMsgMs;
+  return s.lastMsgMs === null ? null : Math.max(0, nowMs - s.lastMsgMs);
 }
 
 /** Positions must never be shown as live when this is true (PRD 21.4 item 6). */
@@ -126,6 +141,36 @@ export function toggleLayer(id: LayerId): void {
   setSnapshot({ layers: { ...snap.layers, [id]: !snap.layers[id] } });
 }
 
+export function setTheme(theme: ThemeName): void {
+  setSnapshot({ theme });
+  try {
+    localStorage.setItem("uavsim.theme", theme);
+  } catch {
+    // storage unavailable (private mode): the choice lasts this session only
+  }
+}
+
+export function initialTheme(): ThemeName {
+  try {
+    const t = localStorage.getItem("uavsim.theme");
+    if (t === "dark" || t === "light") return t;
+  } catch {
+    // fall through to the OS preference
+  }
+  return "dark"; // dark first: night operations (shape brief); the operator can switch
+}
+
+export function setTab(tab: Tab): void {
+  setSnapshot({ tab });
+}
+
+/** Fetch the current plan (course card). Fixtures have no session plan. */
+export async function refreshPlan(): Promise<void> {
+  if (snap.fixture) return;
+  const { data } = await api.GET("/plan");
+  if (data) setSnapshot({ plan: data });
+}
+
 export function armAddTask(on: boolean): void {
   setSnapshot({ addTaskArmed: on });
 }
@@ -145,7 +190,13 @@ let wanted = false;
 export function handleMessage(d: Delta, nowMs: number): boolean {
   const next = applyDelta(snap.state, snap.seq, d);
   if (next === null) return false;
-  setSnapshot({ state: next, seq: d.seq, lastMsgMs: nowMs });
+  const arrived = snap.submitted.filter((id) => !next.tasks.some((t) => t.id === id));
+  setSnapshot({
+    state: next,
+    seq: d.seq,
+    lastMsgMs: nowMs,
+    ...(arrived.length !== snap.submitted.length ? { submitted: arrived } : {}),
+  });
   return true;
 }
 

@@ -11,7 +11,8 @@ export const MAP = tokens.size.map;
 
 /** The theme for a first visit: the operator's OS preference, dark when unknown. */
 export function preferredTheme(): ThemeName {
-  const light = typeof window !== "undefined" && window.matchMedia?.("(prefers-color-scheme: light)").matches;
+  const light =
+    typeof window !== "undefined" && window.matchMedia?.("(prefers-color-scheme: light)").matches;
   return light ? "light" : "dark";
 }
 
@@ -20,7 +21,8 @@ export function applyTheme(name: ThemeName, root: HTMLElement = document.documen
   const vars: Record<string, string> = {};
   for (const [k, v] of Object.entries(tokens.theme[name])) vars[`--c-${k}`] = v;
   for (const [k, v] of Object.entries(tokens.space)) vars[`--s-${k}`] = v;
-  for (const [k, v] of Object.entries(tokens.font.size)) if (typeof v === "string") vars[`--fs-${k}`] = v;
+  for (const [k, v] of Object.entries(tokens.font.size))
+    if (typeof v === "string") vars[`--fs-${k}`] = v;
   for (const [k, v] of Object.entries(tokens.font.weight)) vars[`--fw-${k}`] = String(v);
   for (const [k, v] of Object.entries(tokens.font.leading)) vars[`--lh-${k}`] = String(v);
   for (const [k, v] of Object.entries(tokens.size)) if (typeof v === "string") vars[`--z-${k}`] = v;

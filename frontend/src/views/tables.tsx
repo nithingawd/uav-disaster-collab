@@ -1,97 +1,150 @@
-// Fleet, task and energy views: plain tables, UNSTYLED placeholders (layout, encoding and
-// copy are decided by Impeccable in 8B). Rows are selectable for linked highlighting.
-import { api, type Station, type Task, type Uav } from "../api/client";
+// Fleet and task tables. Rows select (linked highlighting); SoC is always a number with the
+// reserve shown (PRD 21.4 item 4); colour never carries state alone.
+import { useState } from "react";
+import { api, type Task, type Uav } from "../api/client";
+import { criticalUnassigned, reserveRisk, socPct } from "../map/layers";
 import { act, select, useConsole, type EntityKind } from "../state/store";
-import { fmt, pct } from "./format";
+import { eta, fmt, met } from "./format";
 
 function useSelected(kind: EntityKind): string | null {
   return useConsole((s) => (s.selection?.kind === kind ? s.selection.id : null));
 }
 
-function SelectButton({ kind, id }: { kind: EntityKind; id: string }) {
+export function groundUav(u: Uav): void {
+  if (
+    window.confirm(
+      `Ground ${u.id}? It returns to a station and leaves planning. You can undo for 10 s.`,
+    )
+  )
+    void act(api.POST("/uavs/{uav_id}/ground", { params: { path: { uav_id: u.id } } }));
+}
+
+export function releaseUav(u: Uav): void {
+  void act(api.POST("/uavs/{uav_id}/release", { params: { path: { uav_id: u.id } } }));
+}
+
+function Soc({ u }: { u: Uav }) {
+  const level = !u.alive ? "danger" : reserveRisk(u) ? "caution" : "ok";
+  const p = socPct(u);
+  const r = u.capacity_wh > 0 ? (100 * u.reserve_wh) / u.capacity_wh : 0;
   return (
-    <button type="button" onClick={() => select({ kind, id })}>
-      {id}
-    </button>
+    <span className="soc" data-level={level}>
+      <span className="num">{u.alive ? `${p}%` : "–"}</span>
+      <span className="soc-bar" aria-hidden>
+        <i style={{ width: `${u.alive ? p : 0}%` }} />
+        <b style={{ left: `${r}%` }} />
+      </span>
+    </span>
   );
 }
 
+const MODE = (u: Uav) =>
+  !u.alive ? "FAILED" : u.grounded ? "GROUNDED" : u.rtb ? "RETURN" : u.mode;
+
 export function FleetView({ uavs }: { uavs: Uav[] }) {
   const sel = useSelected("uav");
-  const ground = (u: Uav) => {
-    if (window.confirm(`Ground ${u.id}? It returns to a station and leaves planning.`))
-      void act(api.POST("/uavs/{uav_id}/ground", { params: { path: { uav_id: u.id } } }));
-  };
-  const release = (u: Uav) =>
-    void act(api.POST("/uavs/{uav_id}/release", { params: { path: { uav_id: u.id } } }));
+  const [bySoc, setBySoc] = useState(false);
+  const rows = bySoc
+    ? [...uavs].sort(
+        (a, b) =>
+          Number(b.alive) - Number(a.alive) || a.soc_wh / a.capacity_wh - b.soc_wh / b.capacity_wh,
+      )
+    : uavs;
   return (
     <section aria-label="Fleet" data-testid="fleet-view">
-      <table>
+      <table className="grid">
         <thead>
           <tr>
-            <th>UAV</th>
-            <th>class</th>
-            <th>mode</th>
-            <th>SoC Wh</th>
-            <th>SoC %</th>
-            <th>reserve Wh</th>
-            <th>SoC at plan end Wh</th>
-            <th>current task</th>
-            <th>next task</th>
-            <th>next charge</th>
-            <th>charge ETA s</th>
-            <th>connected</th>
-            <th>health</th>
-            <th>action</th>
+            <th>
+              <button
+                type="button"
+                className="rowbtn"
+                aria-pressed={!bySoc}
+                onClick={() => setBySoc(false)}
+              >
+                UAV
+              </button>
+            </th>
+            <th>
+              <button
+                type="button"
+                className="rowbtn"
+                aria-pressed={bySoc}
+                onClick={() => setBySoc(true)}
+              >
+                SoC{bySoc ? ", lowest first" : ""}
+              </button>
+            </th>
+            <th className="num">Wh</th>
+            <th className="num">Margin Wh</th>
+            <th>Mode</th>
+            <th>Task</th>
+            <th>Next charge</th>
+            <th>Link</th>
           </tr>
         </thead>
         <tbody>
-          {uavs.map((u) => (
-            <tr key={u.id} aria-selected={sel === u.id} data-uav={u.id}>
-              <td>
-                <SelectButton kind="uav" id={u.id} />
-              </td>
-              <td>{u.uav_class}</td>
-              <td>
-                {u.alive ? u.mode : "FAILED"}
-                {u.grounded ? " (grounded)" : ""}
-                {u.rtb ? " (return)" : ""}
-              </td>
-              <td>{fmt(u.soc_wh)}</td>
-              <td>{pct(u.soc_wh, u.capacity_wh)}</td>
-              <td>{fmt(u.reserve_wh)}</td>
-              <td>{fmt(u.soc_end_wh)}</td>
-              <td>{u.current_task_id ?? "-"}</td>
-              <td>{u.next_task_id ?? "-"}</td>
-              <td>{u.next_charge_station ?? "-"}</td>
-              <td>{fmt(u.next_charge_eta_s)}</td>
-              <td>{u.connected ? "yes" : "no"}</td>
-              <td>{fmt(u.health)}</td>
-              <td>
-                {u.alive &&
-                  (u.grounded ? (
-                    <button type="button" onClick={() => release(u)}>
-                      Release
-                    </button>
-                  ) : (
-                    <button type="button" onClick={() => ground(u)}>
-                      Ground
-                    </button>
-                  ))}
-              </td>
-            </tr>
-          ))}
+          {rows.map((u) => {
+            const margin = u.soc_wh - u.reserve_wh;
+            return (
+              <tr
+                key={u.id}
+                aria-selected={sel === u.id}
+                data-uav={u.id}
+                onClick={() => select({ kind: "uav", id: u.id })}
+              >
+                <td>
+                  <button
+                    type="button"
+                    className="rowbtn"
+                    onClick={() => select({ kind: "uav", id: u.id })}
+                  >
+                    {u.id}
+                  </button>
+                </td>
+                <td>
+                  <Soc u={u} />
+                </td>
+                <td className="num">{u.alive ? fmt(u.soc_wh) : "–"}</td>
+                <td className={`num ${reserveRisk(u) ? "state-caution" : ""}`}>
+                  {u.alive ? `${margin >= 0 ? "+" : ""}${fmt(margin)}` : "–"}
+                  <span className="sr-only"> over a reserve of {fmt(u.reserve_wh)} Wh</span>
+                </td>
+                <td className={!u.alive ? "state-danger" : u.grounded ? "faint" : undefined}>
+                  {MODE(u)}
+                </td>
+                <td>{u.current_task_id ?? u.next_task_id ?? "–"}</td>
+                <td>
+                  {u.next_charge_station
+                    ? `${u.next_charge_station} · ${eta(u.next_charge_eta_s)}`
+                    : "–"}
+                </td>
+                <td className={u.connected ? "faint" : "state-caution"}>
+                  {u.connected ? "ok" : "lost"}
+                </td>
+              </tr>
+            );
+          })}
         </tbody>
       </table>
     </section>
   );
 }
 
-const PRIORITIES = [1, 2, 3, 4, 5];
 const OPEN = new Set(["PENDING", "ASSIGNED", "IN_PROGRESS"]);
+const RISK_ORDER = { late: 0, at_risk: 1, none: 2 } as const;
 
 export function TaskView({ tasks }: { tasks: Task[] }) {
   const sel = useSelected("task");
+  const [showDone, setShowDone] = useState(false);
+  const rows = tasks
+    .filter((t) => showDone || OPEN.has(t.status))
+    .sort(
+      (a, b) =>
+        Number(criticalUnassigned(b)) - Number(criticalUnassigned(a)) ||
+        RISK_ORDER[a.deadline_risk] - RISK_ORDER[b.deadline_risk] ||
+        b.priority - a.priority,
+    );
   const setPriority = (t: Task, priority: number) =>
     void act(
       api.PATCH("/tasks/{task_id}", {
@@ -100,7 +153,8 @@ export function TaskView({ tasks }: { tasks: Task[] }) {
       }),
     );
   const cancel = (t: Task) => {
-    if (window.confirm(`Cancel task ${t.id} (priority ${t.priority})?`))
+    const what = t.priority >= 5 ? "critical task" : "task";
+    if (window.confirm(`Cancel ${what} ${t.id}? You can undo for 10 s.`))
       void act(
         api.PATCH("/tasks/{task_id}", {
           params: { path: { task_id: t.id } },
@@ -110,122 +164,103 @@ export function TaskView({ tasks }: { tasks: Task[] }) {
   };
   return (
     <section aria-label="Tasks" data-testid="task-view">
-      <table>
-        <thead>
-          <tr>
-            <th>task</th>
-            <th>type</th>
-            <th>priority</th>
-            <th>status</th>
-            <th>release s</th>
-            <th>soft deadline s</th>
-            <th>hard deadline s</th>
-            <th>deadline risk</th>
-            <th>assigned</th>
-            <th>ETA s</th>
-            <th>action</th>
-          </tr>
-        </thead>
-        <tbody>
-          {tasks.map((t) => (
-            <tr key={t.id} aria-selected={sel === t.id} data-task={t.id}>
-              <td>
-                <SelectButton kind="task" id={t.id} />
-              </td>
-              <td>{t.type}</td>
-              <td>
-                {OPEN.has(t.status) ? (
-                  <select
-                    aria-label={`priority of ${t.id}`}
-                    value={t.priority}
-                    onChange={(e) => setPriority(t, Number(e.target.value))}
-                  >
-                    {PRIORITIES.map((p) => (
-                      <option key={p} value={p}>
-                        {p}
-                      </option>
-                    ))}
-                  </select>
-                ) : (
-                  t.priority
-                )}
-              </td>
-              <td>
-                {t.status}
-                {t.cancel_pending ? " (cancel pending)" : ""}
-              </td>
-              <td>{fmt(t.release_s)}</td>
-              <td>{fmt(t.soft_deadline_s)}</td>
-              <td>{fmt(t.hard_deadline_s)}</td>
-              <td>{t.deadline_risk}</td>
-              <td>{t.assigned_uav ?? "-"}</td>
-              <td>{fmt(t.eta_start_s)}</td>
-              <td>
-                {OPEN.has(t.status) && !t.cancel_pending && (
-                  <button type="button" onClick={() => cancel(t)}>
-                    Cancel
-                  </button>
-                )}
-              </td>
+      <div className="section-head">
+        <span className="muted">Unassigned critical first, then by deadline risk and priority</span>
+        <label className="group muted">
+          <input
+            type="checkbox"
+            checked={showDone}
+            onChange={(e) => setShowDone(e.target.checked)}
+          />
+          Show closed
+        </label>
+      </div>
+      {rows.length === 0 ? (
+        <div className="empty">
+          <h3>No open tasks</h3>
+          <p>
+            Tasks appear here as the scenario releases them. Use Add task on the map to create one.
+          </p>
+        </div>
+      ) : (
+        <table className="grid">
+          <thead>
+            <tr>
+              <th>Task</th>
+              <th>Type</th>
+              <th>P</th>
+              <th>Status</th>
+              <th>Risk</th>
+              <th>UAV</th>
+              <th className="num">Start</th>
+              <th className="num">Deadline</th>
+              <th>
+                <span className="sr-only">Action</span>
+              </th>
             </tr>
-          ))}
-        </tbody>
-      </table>
-    </section>
-  );
-}
-
-export function EnergyView({ stations, uavs }: { stations: Station[]; uavs: Uav[] }) {
-  const sel = useSelected("station");
-  const alive = uavs.filter((u) => u.alive);
-  const sum = (f: (u: Uav) => number) => alive.reduce((a, u) => a + f(u), 0);
-  return (
-    <section aria-label="Energy" data-testid="energy-view">
-      <dl>
-        <dt>fleet SoC Wh</dt>
-        <dd>{fmt(sum((u) => u.soc_wh))}</dd>
-        <dt>fleet capacity Wh</dt>
-        <dd>{fmt(sum((u) => u.capacity_wh))}</dd>
-        <dt>fleet reserve Wh</dt>
-        <dd>{fmt(sum((u) => u.reserve_wh))}</dd>
-      </dl>
-      <table>
-        <thead>
-          <tr>
-            <th>station</th>
-            <th>online</th>
-            <th>usable for planning</th>
-            <th>occupied / slots</th>
-            <th>queue</th>
-            <th>spare packs</th>
-            <th>reservations (UAV kind start-end s)</th>
-          </tr>
-        </thead>
-        <tbody>
-          {stations.map((s) => (
-            <tr key={s.id} aria-selected={sel === s.id} data-station={s.id}>
-              <td>
-                <SelectButton kind="station" id={s.id} />
-                {s.mobile ? " (mobile)" : ""}
-              </td>
-              <td>{s.online ? "yes" : "no"}</td>
-              <td>{s.usable ? "yes" : "no"}</td>
-              <td>
-                {s.occupancy} / {s.slots}
-              </td>
-              <td>{s.queue.length ? s.queue.join(", ") : "-"}</td>
-              <td>{s.spare_packs ?? "-"}</td>
-              <td>
-                {s.reservations.length
-                  ? s.reservations
-                      .map((r) => `${r.uav_id} ${r.kind} ${fmt(r.start_s)}-${fmt(r.end_s)}`)
-                      .join("; ")
-                  : "-"}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {rows.map((t) => {
+              const crit = criticalUnassigned(t);
+              return (
+                <tr
+                  key={t.id}
+                  aria-selected={sel === t.id}
+                  data-task={t.id}
+                  onClick={() => select({ kind: "task", id: t.id })}
+                >
+                  <td>
+                    <button
+                      type="button"
+                      className="rowbtn"
+                      onClick={() => select({ kind: "task", id: t.id })}
+                    >
+                      {t.id}
+                    </button>
+                  </td>
+                  <td>{t.type}</td>
+                  <td onClick={(e) => e.stopPropagation()}>
+                    {OPEN.has(t.status) ? (
+                      <select
+                        aria-label={`Priority of ${t.id}`}
+                        value={t.priority}
+                        onChange={(e) => setPriority(t, Number(e.target.value))}
+                      >
+                        {[1, 2, 3, 4, 5].map((p) => (
+                          <option key={p} value={p}>
+                            {p}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      t.priority
+                    )}
+                  </td>
+                  <td className={!OPEN.has(t.status) ? "faint" : undefined}>
+                    {t.status.toLowerCase().replace("_", " ")}
+                    {t.cancel_pending ? " · cancelling" : ""}
+                  </td>
+                  <td className={t.deadline_risk === "none" ? "faint" : "state-caution"}>
+                    {t.deadline_risk === "none" ? "–" : t.deadline_risk.replace("_", " ")}
+                  </td>
+                  <td className={crit ? "state-danger" : undefined}>
+                    {t.assigned_uav ?? (crit ? "UNASSIGNED" : "–")}
+                  </td>
+                  <td className="num">{t.eta_start_s != null ? met(t.eta_start_s) : "–"}</td>
+                  <td className="num">{met(t.soft_deadline_s)}</td>
+                  <td onClick={(e) => e.stopPropagation()}>
+                    {OPEN.has(t.status) && !t.cancel_pending && (
+                      <button type="button" className="btn btn-sm" onClick={() => cancel(t)}>
+                        Cancel
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      )}
     </section>
   );
 }

@@ -1,37 +1,85 @@
-// Map layers bound to console data. UNSTYLED placeholder (PRD 8A.3): no colours, sizes or
-// widths are chosen here; deck.gl defaults apply. Two exceptions keep the placeholder
-// readable and are not design decisions: area layers are outlines only, so stacked areas
-// stay visible, and widths/radii are in pixels, so they do not vanish at a 10 km zoom.
-// Impeccable replaces all of this in 8B (tokens in frontend/src/design/).
-import { LineLayer, PathLayer, PolygonLayer, ScatterplotLayer } from "@deck.gl/layers";
+// Map layers in the Orienteering Course ink language (docs/design/shape/console.md §3).
+// Terrain and hazards are a fixed ink language beneath; the selected UAV's plan rides above
+// as the course in the one reserved purple. All inks and sizes come from design tokens.
 import type { Layer } from "@deck.gl/core";
-import type { State, WorldStatic } from "../api/client";
+import { FillStyleExtension, PathStyleExtension } from "@deck.gl/extensions";
+import { IconLayer, PathLayer, PolygonLayer, ScatterplotLayer, TextLayer } from "@deck.gl/layers";
+import type { Plan, State, Task, Uav, WorldStatic } from "../api/client";
+import { MAP, ink, type InkName, type ThemeName } from "../design/theme";
 import type { EntityKind, LayerId, Selection } from "../state/store";
+import { classShape, getAtlas, type PatternName } from "./atlas";
+import { courseControls } from "./course";
 
 type XY = [number, number];
 const xy = (p: { x: number; y: number }): XY => [p.x, p.y];
+const FONT = "Barlow Semi Condensed, sans-serif";
+const OPEN = new Set(["PENDING", "ASSIGNED", "IN_PROGRESS"]);
+const DASH = new PathStyleExtension({ dash: true });
+const PATTERN = new FillStyleExtension({ pattern: true });
 
-/** The index of the selected entity in `items`, or -1 (deck.gl highlight). */
+/** A UAV is at reserve risk when its margin over the reserve is under 10 % of capacity. */
+export function reserveRisk(u: Uav): boolean {
+  return u.alive && u.soc_wh - u.reserve_wh < 0.1 * u.capacity_wh;
+}
+
+export function socPct(u: Uav): number {
+  return u.capacity_wh > 0 ? Math.round((100 * u.soc_wh) / u.capacity_wh) : 0;
+}
+
+/** Unassigned open critical task (priority 5): an alert-level condition. */
+export function criticalUnassigned(t: Task): boolean {
+  return t.priority >= 5 && OPEN.has(t.status) && !t.assigned_uav;
+}
+
 function selectedIndex(items: { id: string }[], kind: EntityKind, sel: Selection): number {
   return sel?.kind === kind ? items.findIndex((e) => e.id === sel.id) : -1;
 }
 
-const AREA = { filled: false, stroked: true, lineWidthUnits: "pixels" as const };
-const PIX = { widthUnits: "pixels" as const };
+export interface LayerInput {
+  state: State | null;
+  world: WorldStatic | null;
+  on: Record<LayerId, boolean>;
+  sel: Selection;
+  theme: ThemeName;
+  plan: Plan | null;
+  /** Data is stale: positions are drawn faded (PRD 21.4 item 6). */
+  stale: boolean;
+}
 
-export function buildLayers(
-  state: State | null,
-  world: WorldStatic | null,
-  on: Record<LayerId, boolean>,
-  sel: Selection,
-): Layer[] {
+export function buildLayers({ state, world, on, sel, theme, plan, stale }: LayerInput): Layer[] {
+  const c = (k: InkName, a = 1) => ink(theme, k, a);
+  const atlas = getAtlas();
+  const pattern = (name: PatternName) =>
+    atlas
+      ? {
+          extensions: [PATTERN],
+          fillPatternAtlas: atlas.canvas,
+          fillPatternMapping: atlas.patterns,
+          fillPatternMask: true,
+          getFillPattern: () => name,
+          // the pattern repeats in metres; scale so a screen reads at the overview zoom
+          getFillPatternScale: MAP["pattern-scale"],
+          getFillPatternOffset: [0, 0] as XY,
+        }
+      : {};
+  const area = { lineWidthUnits: "pixels" as const, getLineWidth: MAP["edge-px"], stroked: true };
   const out: Layer[] = [];
+
   if (world) {
     const intact = world.buildings.filter((b) => !b.collapsed);
     const collapsed = world.buildings.filter((b) => b.collapsed);
     if (on.buildings)
       out.push(
-        new PolygonLayer({ id: "buildings", data: intact, getPolygon: (b) => b.polygon, ...AREA }),
+        new PolygonLayer({
+          id: "buildings",
+          data: intact,
+          getPolygon: (b) => b.polygon,
+          getFillColor: c("building"),
+          getLineColor: c("building-edge"),
+          ...area,
+          stroked: false, // buildings recede: nominal terrain is the quietest ink
+          updateTriggers: { getFillColor: theme, getLineColor: theme },
+        }),
       );
     if (on.collapsed)
       out.push(
@@ -39,120 +87,313 @@ export function buildLayers(
           id: "collapsed",
           data: collapsed,
           getPolygon: (b) => b.polygon,
-          ...AREA,
+          getFillColor: c("collapsed"),
+          getLineColor: c("collapsed"),
+          ...area,
+          ...pattern("stipple"),
+          updateTriggers: { getFillColor: theme, getLineColor: theme },
         }),
       );
   }
   if (!state) return out;
 
-  for (const kind of ["fire", "flood", "nfz"] as const) {
-    if (!on[kind]) continue;
+  // hazards: one ink + one screen each (colour never alone)
+  const hazard = (kind: "fire" | "flood" | "nfz", screen: PatternName, inkName: InkName) => {
     const data = state.hazards.filter((h) => h.kind === kind && h.active);
+    return new PolygonLayer({
+      id: kind,
+      data,
+      getPolygon: (h) => h.polygon,
+      getFillColor: c(inkName, 0.85),
+      getLineColor: c(inkName),
+      ...area,
+      getLineWidth: 2,
+      pickable: true,
+      highlightedObjectIndex: selectedIndex(data, "hazard", sel),
+      highlightColor: c("ink", 0.25),
+      ...pattern(screen),
+      ...(kind === "nfz"
+        ? { extensions: [...(atlas ? [PATTERN] : []), DASH], getDashArray: MAP.dash as XY }
+        : {}),
+      updateTriggers: { getFillColor: theme, getLineColor: theme },
+    });
+  };
+  if (on.flood) out.push(hazard("flood", "marsh", "flood"));
+  if (on.fire) out.push(hazard("fire", "stipple", "fire"));
+  if (on.nfz) {
+    out.push(hazard("nfz", "cross", "nfz"));
     out.push(
-      new PolygonLayer({
-        id: kind,
-        data,
-        getPolygon: (h) => h.polygon,
-        pickable: true,
-        highlightedObjectIndex: selectedIndex(data, "hazard", sel),
-        ...AREA,
+      new TextLayer({
+        id: "nfz-labels",
+        data: state.hazards.filter((h) => h.kind === "nfz" && h.active && h.polygon.length),
+        getPosition: (h) => h.polygon[0] as XY,
+        getText: (h) => `NFZ ${h.id}`,
+        getColor: c("nfz"),
+        getSize: MAP["label-px"],
+        fontFamily: FONT,
+        fontWeight: 600,
+        getTextAnchor: "start",
+        getAlignmentBaseline: "top",
+        getPixelOffset: [4, 4],
+        updateTriggers: { getColor: theme },
       }),
     );
   }
   if (on.wind && world) {
-    // One vector from the map centre, 100 s of drift long.
-    const c: XY = [world.size_m[0] / 2, world.size_m[1] / 2];
+    const o: XY = [world.size_m[0] * 0.92, world.size_m[1] * 0.92];
     const [wx, wy] = state.wind_mps;
     out.push(
-      new LineLayer({
+      new PathLayer({
         id: "wind",
-        data: [{ from: c, to: [c[0] + wx * 100, c[1] + wy * 100] as XY }],
-        getSourcePosition: (d) => d.from,
-        getTargetPosition: (d) => d.to,
-        ...PIX,
+        data: [[o, [o[0] + wx * 40, o[1] + wy * 40]]],
+        getPath: (d) => d as XY[],
+        getColor: c("ink-2"),
+        widthUnits: "pixels",
+        getWidth: 2,
+        updateTriggers: { getColor: theme },
       }),
     );
   }
   if (on.comm) {
     const pos = new Map(state.uavs.map((u) => [u.id, xy(u.pos)]));
-    const links = state.comm_links.filter(([a, b]) => pos.has(a) && pos.has(b));
-    out.push(
-      new LineLayer({
-        id: "comm",
-        data: links,
-        getSourcePosition: ([a]) => pos.get(a)!,
-        getTargetPosition: ([, b]) => pos.get(b)!,
-        ...PIX,
-      }),
-    );
-  }
-  if (on.routes) {
-    const data = state.uavs.filter((u) => u.route.length > 0);
     out.push(
       new PathLayer({
-        id: "routes",
-        data,
-        getPath: (u) => [xy(u.pos), ...u.route.map(xy)],
-        highlightedObjectIndex: selectedIndex(data, "uav", sel),
-        ...PIX,
+        id: "comm",
+        data: state.comm_links.filter(([a, b]) => pos.has(a) && pos.has(b)),
+        getPath: ([a, b]) => [pos.get(a)!, pos.get(b)!],
+        getColor: c("comm", 0.8),
+        widthUnits: "pixels",
+        getWidth: MAP["plan-px"],
+        updateTriggers: { getColor: theme },
       }),
     );
   }
-  if (on.tracks) {
-    const data = state.uavs.filter((u) => u.track.length > 1);
+
+  const selUav = sel?.kind === "uav" ? state.uavs.find((u) => u.id === sel.id) : undefined;
+  // flown tracks: solid; other plans: thin dashed (planned vs flown by line form)
+  if (on.tracks)
     out.push(
       new PathLayer({
         id: "tracks",
-        data,
+        data: state.uavs.filter((u) => u.track.length > 1),
         getPath: (u) => u.track.map(xy),
-        highlightedObjectIndex: selectedIndex(data, "uav", sel),
-        ...PIX,
+        getColor: (u) => c("track", selUav && u.id !== selUav.id ? 0.35 : 0.9),
+        widthUnits: "pixels",
+        getWidth: MAP["track-px"],
+        updateTriggers: { getColor: [theme, selUav?.id] },
       }),
     );
-  }
+  if (on.routes)
+    out.push(
+      new PathLayer({
+        id: "routes",
+        data: state.uavs.filter((u) => u.route.length > 0 && u.id !== selUav?.id),
+        getPath: (u) => [xy(u.pos), ...u.route.map(xy)],
+        getColor: c("plan-other", selUav ? 0.45 : 0.9),
+        widthUnits: "pixels",
+        getWidth: MAP["plan-px"],
+        extensions: [DASH],
+        getDashArray: MAP.dash as XY,
+        updateTriggers: { getColor: [theme, selUav?.id] },
+      }),
+    );
+
   if (on.tasks) {
-    const areas = state.tasks.filter((t) => t.polygon);
+    const open = state.tasks.filter((t) => OPEN.has(t.status));
+    const tInk = (t: Task): InkName =>
+      criticalUnassigned(t) ? "danger" : t.deadline_risk !== "none" ? "caution" : "ink-3";
     out.push(
       new PolygonLayer({
         id: "task-areas",
-        data: areas,
+        data: open.filter((t) => t.polygon),
         getPolygon: (t) => t.polygon!,
+        filled: false,
+        getLineColor: (t) => c(tInk(t), 0.7),
+        ...area,
+        extensions: [DASH],
+        getDashArray: MAP.dot as XY,
         pickable: true,
-        highlightedObjectIndex: selectedIndex(areas, "task", sel),
-        ...AREA,
+        updateTriggers: { getLineColor: theme },
       }),
       new ScatterplotLayer({
         id: "tasks",
-        data: state.tasks,
+        data: open,
         getPosition: (t) => xy(t.pos),
         radiusUnits: "pixels",
+        getRadius: (t) => (criticalUnassigned(t) ? MAP["task-px"] + 3 : MAP["task-px"]),
+        filled: true,
+        stroked: true,
+        getFillColor: c("map-ground"),
+        getLineColor: (t) => c(tInk(t)),
+        lineWidthUnits: "pixels",
+        getLineWidth: (t) => (criticalUnassigned(t) ? 2.5 : 1.5),
         pickable: true,
-        highlightedObjectIndex: selectedIndex(state.tasks, "task", sel),
+        highlightedObjectIndex: selectedIndex(open, "task", sel),
+        highlightColor: c("ink", 0.4),
+        updateTriggers: { getLineColor: theme, getFillColor: theme },
+      }),
+      new TextLayer({
+        id: "task-labels",
+        data: open.filter(
+          (t) => criticalUnassigned(t) || (sel?.kind === "task" && sel.id === t.id),
+        ),
+        getPosition: (t) => xy(t.pos),
+        getText: (t) => (criticalUnassigned(t) ? `${t.id} UNASSIGNED` : t.id),
+        getColor: (t) => c(criticalUnassigned(t) ? "danger" : "ink"),
+        getSize: MAP["label-px"],
+        fontFamily: FONT,
+        fontWeight: 700,
+        getTextAnchor: "start",
+        getPixelOffset: [10, 0],
+        background: true,
+        getBackgroundColor: c("map-ground", 0.85),
+        updateTriggers: { getColor: theme, getBackgroundColor: theme },
       }),
     );
   }
-  if (on.stations)
+
+  if (on.stations) {
+    const sInk = (s: State["stations"][number]): InkName => (s.online ? "station" : "danger");
     out.push(
-      new ScatterplotLayer({
+      new IconLayer({
         id: "stations",
         data: state.stations,
         getPosition: (s) => xy(s.pos),
-        radiusUnits: "pixels",
+        iconAtlas: atlas?.canvas as unknown as string, // deck.gl accepts a canvas; its typings omit it
+        iconMapping: atlas?.shapes,
+        getIcon: () => "square-ring",
+        sizeUnits: "pixels",
+        getSize: MAP["station-px"] * 2.4,
+        getColor: (s) => c(sInk(s)),
         pickable: true,
         highlightedObjectIndex: selectedIndex(state.stations, "station", sel),
+        highlightColor: c("ink", 0.4),
+        updateTriggers: { getColor: theme },
+      }),
+      new TextLayer({
+        id: "station-labels",
+        data: state.stations,
+        getPosition: (s) => xy(s.pos),
+        getText: (s) =>
+          s.online ? `${s.id} ${s.occupancy}/${s.slots} q${s.queue.length}` : `${s.id} OFFLINE`,
+        getColor: (s) => c(s.online ? "ink-2" : "danger"),
+        getSize: MAP["label-px"],
+        fontFamily: FONT,
+        fontWeight: 600,
+        getTextAnchor: "start",
+        getPixelOffset: [14, 0],
+        background: true,
+        getBackgroundColor: c("map-ground", 0.85),
+        updateTriggers: { getColor: theme, getBackgroundColor: theme },
       }),
     );
-  if (on.uavs)
+  }
+
+  // the course: the selected UAV's remaining plan (signature)
+  if (selUav && on.routes) {
+    const controls = courseControls(state, plan, selUav.id);
+    const legs: XY[] = [xy(selUav.pos), ...selUav.route.map(xy)];
     out.push(
+      new PathLayer({
+        id: "course",
+        data: [legs],
+        getPath: (d) => d as XY[],
+        getColor: c("course"),
+        widthUnits: "pixels",
+        getWidth: MAP["course-px"],
+        extensions: [DASH],
+        getDashArray: MAP.dash as XY,
+        updateTriggers: { getColor: theme },
+      }),
       new ScatterplotLayer({
+        id: "course-controls",
+        data: [
+          ...controls.map((k) => ({ ...k, r: MAP["control-px"] })),
+          ...controls
+            .filter((k) => k.kind === "charge")
+            .map((k) => ({ ...k, r: MAP["control-px"] + 5 })),
+        ],
+        getPosition: (k) => k.pos,
+        radiusUnits: "pixels",
+        getRadius: (k) => k.r,
+        filled: false,
+        stroked: true,
+        lineWidthUnits: "pixels",
+        getLineWidth: 2.5,
+        getLineColor: c("course"),
+        updateTriggers: { getLineColor: theme },
+      }),
+      new TextLayer({
+        id: "course-numbers",
+        data: controls,
+        getPosition: (k) => k.pos,
+        getText: (k) => String(k.n),
+        getColor: c("course"),
+        getSize: MAP["control-label-px"],
+        fontFamily: FONT,
+        fontWeight: 700,
+        getTextAnchor: "start",
+        getPixelOffset: [MAP["control-px"] + 8, -MAP["control-px"]],
+        updateTriggers: { getColor: theme },
+      }),
+    );
+  }
+
+  if (on.uavs) {
+    const uInk = (u: Uav): InkName =>
+      !u.alive
+        ? "danger"
+        : u.id === selUav?.id
+          ? "course"
+          : reserveRisk(u)
+            ? "caution"
+            : u.grounded
+              ? "ink-3"
+              : "uav";
+    const a = stale ? 0.35 : 1;
+    out.push(
+      new IconLayer({
         id: "uavs",
         data: state.uavs,
         getPosition: (u) => xy(u.pos),
-        radiusUnits: "pixels",
+        iconAtlas: atlas?.canvas as unknown as string, // deck.gl accepts a canvas; its typings omit it
+        iconMapping: atlas?.shapes,
+        getIcon: (u) => classShape(u.uav_class),
+        sizeUnits: "pixels",
+        getSize: (u) => 2 * (u.id === selUav?.id ? MAP["uav-selected-px"] : MAP["uav-px"]),
+        getColor: (u) => c(uInk(u), a),
         pickable: true,
         highlightedObjectIndex: selectedIndex(state.uavs, "uav", sel),
+        highlightColor: c("course", 0.5),
+        updateTriggers: { getColor: [theme, selUav?.id, stale], getSize: selUav?.id },
+      }),
+      new TextLayer({
+        id: "uav-labels",
+        data: state.uavs,
+        getPosition: (u) => xy(u.pos),
+        // SoC as a number beside every marker (PRD 21.4 item 4); ids where it matters
+        getText: (u) =>
+          !u.alive
+            ? `${u.id} FAILED`
+            : u.id === selUav?.id || reserveRisk(u)
+              ? `${u.id} ${socPct(u)}%`
+              : `${socPct(u)}%`,
+        getColor: (u) => c(uInk(u) === "uav" ? "ink-2" : uInk(u), a),
+        getSize: MAP["label-px"],
+        fontFamily: FONT,
+        fontWeight: 600,
+        getTextAnchor: "start",
+        getPixelOffset: [12, -10],
+        background: true,
+        getBackgroundColor: c("map-ground", 0.8),
+        updateTriggers: {
+          getText: selUav?.id,
+          getColor: [theme, selUav?.id, stale],
+          getBackgroundColor: theme,
+        },
       }),
     );
+  }
   return out;
 }
 
@@ -162,6 +403,7 @@ export function pickedSelection(layerId: string, object: unknown): Selection {
   if (!id) return null;
   const kind: Record<string, EntityKind> = {
     uavs: "uav",
+    "uav-labels": "uav",
     tasks: "task",
     "task-areas": "task",
     stations: "station",

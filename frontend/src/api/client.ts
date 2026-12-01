@@ -15,6 +15,8 @@ export type ActionResult = S["ActionResult"];
 export type RunInfo = S["RunInfo"];
 export type TaskCreate = S["TaskCreate"];
 export type SimControl = S["SimControl"];
+export type Plan = S["Plan"];
+export type UavPlan = S["UavPlan"];
 
 export const API_URL: string = import.meta.env.VITE_API_URL ?? "http://127.0.0.1:8000";
 

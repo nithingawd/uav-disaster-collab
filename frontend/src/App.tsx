@@ -1,52 +1,86 @@
-// Console shell. UNSTYLED placeholder: structure and data binding only. Layout, styling and
-// UI copy are decided by Impeccable in 8B (PRD §21, DESIGN.md).
-import { useEffect } from "react";
+// The ops console shell (docs/design/shape/console.md): top bar, map, side column with the
+// pinned alert stack, time strip. Data and behaviour come from the 8A store.
+import { useEffect, useRef } from "react";
+import { applyTheme } from "./design/theme";
 import { MapView } from "./map/MapView";
-import { connect, disconnect, useConsole } from "./state/store";
 import {
-  AddTaskForm,
-  AlertsPanel,
-  ConnectionStatus,
-  Controls,
-  EventLog,
-  LayerToggles,
-  MissionView,
-  PendingActions,
-  PlanDiff,
-} from "./views/panels";
-import { EnergyView, FleetView, TaskView } from "./views/tables";
+  armAddTask,
+  connect,
+  disconnect,
+  initialTheme,
+  refreshPlan,
+  select,
+  setSnapshot,
+  useConsole,
+} from "./state/store";
+import { TimeStrip } from "./views/TimeStrip";
+import { TopBar } from "./views/TopBar";
+import { ActionsStrip, AddTaskForm, AlertsPanel, CourseCard, TabbedViews } from "./views/side";
 
 /** `?fixture=<name>` streams a canned design state (PRD 8A.6). */
 function fixtureFromUrl(): string | null {
   return new URLSearchParams(window.location.search).get("fixture");
 }
 
+/** Poll `GET /plan` while a UAV is selected (course card and course on the map). */
+function usePlanPolling(): void {
+  const selUav = useConsole((s) => (s.selection?.kind === "uav" ? s.selection.id : null));
+  useEffect(() => {
+    if (!selUav) return;
+    void refreshPlan();
+    const id = setInterval(() => void refreshPlan(), 2000);
+    return () => clearInterval(id);
+  }, [selUav]);
+}
+
 export function App({ autoConnect = true }: { autoConnect?: boolean }) {
   const state = useConsole((s) => s.state);
+  const theme = useConsole((s) => s.theme);
+  const alertsRef = useRef<HTMLElement>(null);
+  useEffect(() => setSnapshot({ theme: initialTheme() }), []);
+  useEffect(() => applyTheme(theme), [theme]);
   useEffect(() => {
     if (!autoConnect) return;
     void connect(fixtureFromUrl());
     return disconnect;
   }, [autoConnect]);
+  usePlanPolling();
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) return;
+      if (e.key === "Escape") {
+        armAddTask(false);
+        select(null);
+      } else if (e.key === "a" && e.altKey) alertsRef.current?.focus();
+      else if (e.key === "n" && e.altKey) armAddTask(true);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
   return (
-    <main data-testid="console-root">
-      <ConnectionStatus />
-      {state && <AlertsPanel state={state} />}
-      <PendingActions />
-      {state && <Controls state={state} />}
-      <LayerToggles />
+    <main className="console" data-testid="console-root">
+      <TopBar onAlerts={() => alertsRef.current?.focus()} />
       <MapView />
-      {state && (
-        <>
-          <AddTaskForm stations={state.stations.map((s) => s.id)} />
-          <MissionView state={state} />
-          <FleetView uavs={state.uavs} />
-          <TaskView tasks={state.tasks} />
-          <EnergyView stations={state.stations} uavs={state.uavs} />
-          <PlanDiff state={state} />
-          <EventLog state={state} />
-        </>
-      )}
+      <aside className="side" aria-label="Operations">
+        {state ? (
+          <>
+            <AlertsPanel state={state} ref={alertsRef} />
+            <ActionsStrip />
+            <AddTaskForm stations={state.stations.map((s) => s.id)} />
+            <CourseCard state={state} />
+            <TabbedViews state={state} />
+          </>
+        ) : (
+          <div className="empty">
+            <h3>Connecting to the simulation</h3>
+            <p>
+              The console shows the fleet as soon as the first state arrives. Start the API with{" "}
+              <code>uavsim dashboard</code> if this does not clear.
+            </p>
+          </div>
+        )}
+      </aside>
+      {state && <TimeStrip state={state} />}
     </main>
   );
 }
