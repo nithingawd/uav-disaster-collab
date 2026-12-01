@@ -26,3 +26,5 @@ frontend/playwright-report/
 .impeccable/config.local.json
 .claude/settings.local.json
 .env
+.impeccable/mocks/
+.impeccable/reference/
