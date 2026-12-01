@@ -29,6 +29,8 @@ TRACK_POINTS = 300
 EVENT_TAIL = 300
 REPLAN_TAIL = 50
 CRITICAL = 5
+REPLAY_SPEED = 20.0
+"""Default replay speed: a 90 min mission plays in ~4.5 min and reads as an animation at 5 Hz."""
 _DEFAULT_DEADLINE_S = {TaskType.DELIVERY: 1200.0, TaskType.SAR: 900.0}
 _FALLBACK_DEADLINE_S = 1800.0
 _OPERATOR_PREFIX = "OP-"
@@ -129,7 +131,9 @@ class SimSession:
         cfg_path = run_dir / "config.yaml"
         if not cfg_path.is_file():
             raise ControlError(f"{run_dir.name}: no config.yaml")
-        return cls(load_config(cfg_path), mode="replay", run_id=run_dir.name, research=research)
+        s = cls(load_config(cfg_path), mode="replay", run_id=run_dir.name, research=research)
+        s.speed = REPLAY_SPEED
+        return s
 
     # --- engine lifecycle ------------------------------------------------------------
 
