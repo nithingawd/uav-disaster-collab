@@ -63,6 +63,12 @@ deck.gl layers set no colours or sizes. Two settings are not design choices but 
 placeholder readable. Area layers are outlines only, so stacked areas stay visible.
 Widths and radii are in pixels, so they do not vanish at a 10 km zoom. 8B replaces both.
 
+deck.gl positions its canvas absolutely at full size. In a browser the map then covered
+the page and blocked every operator control. The browser test found this, since jsdom
+mocks the map. The map gets a bounded box: one placeholder value, `MAP_BOX` in
+`frontend/src/design/placeholder.ts`, kept in `design/` as CLAUDE.md requires. 8B replaces
+it with the real layout.
+
 ## Consequences
 
 - Experiments run before this ADR have no response-time list or reserve floors. Their

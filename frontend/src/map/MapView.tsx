@@ -2,6 +2,7 @@
 import { OrthographicView } from "@deck.gl/core";
 import DeckGL from "@deck.gl/react";
 import { useMemo } from "react";
+import { MAP_BOX } from "../design/placeholder";
 import { placeTask, select, useConsole } from "../state/store";
 import { buildLayers, pickedSelection } from "./layers";
 
@@ -20,7 +21,7 @@ export function MapView() {
     zoom: Math.log2(800 / Math.max(sx, sy)),
   };
   return (
-    <div data-testid="map" aria-label="Map" role="application">
+    <div data-testid="map" aria-label="Map" role="application" style={MAP_BOX}>
       <DeckGL
         views={VIEW}
         initialViewState={initialViewState}

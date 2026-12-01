@@ -47,8 +47,15 @@ PRD 21.4 behaviour that 8A implements (8B decides how it looks):
   (7), `tests/unit/api/test_server.py` (Differ key order), `tests/unit/test_cli.py`
   (`openapi`, `figures`), `tests/unit/metrics/test_kpis.py` (response-time list).
   `pytest -m "not slow"`: 614 passed (76 slow deselected) in 3 min 11 s.
+- **Browser (Chromium, Playwright)**: `npm run test:e2e` 5 passed against the real API
+  and the built console. Covered: the nominal fixture streams into the fleet (13 rows)
+  and task (40 rows) views, the WebGL map renders, the disconnected fixture is marked
+  stale. In a live session, a task added by clicking the map appears (US-01), and
+  grounding asks for confirmation, applies, and is undone (US-05). The first run found a
+  bug that jsdom could not: deck.gl's full-page canvas covered the page and blocked every
+  control. Fixed with a bounded map box (`frontend/src/design/placeholder.ts`, ADR 0024).
 - **Style literals**: no colour, size, inline style or class name in `frontend/src`
-  (grep). `frontend/src/design/` is empty, left for Impeccable.
+  outside `frontend/src/design/` (grep). `design/` holds only the map-box placeholder.
 
 ## Deviations from the PRD
 
@@ -61,10 +68,9 @@ PRD 21.4 behaviour that 8A implements (8B decides how it looks):
 1. **`npx impeccable detect` not run.** The package is not installed locally, and
    fetching it with `npx --yes` was blocked in this session. A manual grep found no style
    literals. Run `npx impeccable detect --fast --json frontend/` before 8B.
-2. **No browser test of the console.** Playwright browsers are not installed. The App is
-   tested in jsdom with the map mocked. Rendering the map, picking and the map-click
-   add-task need a browser check (`npx playwright install chromium`, then
-   `npm run test:e2e`). 8B adds visual snapshots for every fixture.
+2. **A task added while the sim is paused stays invisible until Play.** The API queues
+   it as a `TASK_ARRIVAL` event for the next tick, while grounding applies at once. The
+   console shows nothing in between. A UX question for 8B (show it as "submitted").
 3. **Bundle size.** The production bundle is over 500 kB (deck.gl). The ≤ 3 s initial
    load (PRD 21.4 item 13) belongs to 8B `optimize`.
 4. **Old experiments lack the new summary fields** (response times, reserve floors), so
