@@ -1,0 +1,217 @@
+"""Ops console API (PRD 9.13, Phase 8A): REST, stream deltas, operator actions, fixtures."""
+
+import time
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from uavsim.api import schemas as sch
+from uavsim.api.fixtures import FIXTURES, fixture
+from uavsim.api.server import create_app, openapi_schema
+from uavsim.api.sim_control import SimSession
+from uavsim.api.stream import Differ, build_state
+from uavsim.core.config import load_config
+from uavsim.sim.runner import run, with_overrides
+
+REPO_ROOT = Path(__file__).resolve().parents[3]
+
+
+def _cfg(**kw):
+    return with_overrides(
+        load_config(REPO_ROOT / "configs/default.yaml", REPO_ROOT), "greedy_nearest", **kw
+    )
+
+
+@pytest.fixture(scope="module")
+def live():
+    s = SimSession(_cfg())
+    s.advance_to(60.0)
+    return s
+
+
+@pytest.fixture
+def client(live, tmp_path):
+    app = create_app(live, runs_dir=tmp_path, start_thread=False)
+    with TestClient(app) as c:
+        yield c
+
+
+def test_state_and_world_are_schema_valid(client, live):
+    st = sch.State.model_validate(client.get("/state").json())
+    assert st.mode == "live" and st.clock.t == pytest.approx(live.t)
+    assert {u.id for u in st.uavs} == set(live.engine.agents)
+    assert st.stations and all(u.reserve_wh > 0 for u in st.uavs if u.alive)
+    w = sch.WorldStatic.model_validate(client.get("/world").json())
+    assert w.buildings
+
+
+def test_plan_lists_every_planned_uav(client, live):
+    p = sch.Plan.model_validate(client.get("/plan").json())
+    assert {u.uav_id for u in p.uavs} == {a.id for a in live.engine._order if a.plan}
+
+
+def test_add_task_on_the_map_is_released_and_planned(client, live):
+    r = client.post("/tasks", json={"type": "SAR", "priority": 5, "pos": [5200, 5100]})
+    assert r.status_code == 201
+    tid = r.json()["id"]
+    t0 = live.t
+    live.advance_to(live.t + 2)
+    task = next(t for t in build_state(live).tasks if t.id == tid)
+    assert task.priority == 5 and task.polygon
+    # Urgent: the next tick runs a LOCAL_INSERT cycle (the fleet responds at once).
+    assert any(k == "LOCAL_INSERT" for t, k in live.engine.replanner.decisions if t >= t0)
+
+
+def test_add_task_outside_the_map_is_rejected(client):
+    r = client.post("/tasks", json={"type": "SAR", "priority": 3, "pos": [-5, 10]})
+    assert r.status_code == 409
+
+
+def test_priority_change_and_undoable_cancel(client, live):
+    tid = next(t.id for t in build_state(live).tasks if t.status in ("PENDING", "ASSIGNED"))
+    assert client.patch(f"/tasks/{tid}", json={"priority": 2}).status_code == 200
+    live.advance_to(live.t + 1)
+    assert live.engine.world.tasks[tid].priority == 2
+    r = client.patch(f"/tasks/{tid}", json={"cancel": True}).json()
+    assert r["undo_until_wall_s"] > time.time()
+    assert next(t for t in build_state(live).tasks if t.id == tid).cancel_pending
+    assert client.post(f"/actions/{r['id']}/undo").status_code == 200
+    live._pending.clear()
+    live.advance_to(live.t + 1)
+    assert not live.engine.ledger.records[tid].cancelled
+
+
+def test_ground_keeps_the_uav_out_of_planning_until_released(client, live):
+    uid = next(a.id for a in live.engine._order if a.alive and a.plan is not None and a.airborne)
+    r = client.post(f"/uavs/{uid}/ground")
+    assert r.status_code == 200
+    live.advance_to(live.t + 20)
+    a = live.engine.agents[uid]
+    assert uid in live.engine.grounded
+    assert a.plan is None or a.rtb
+    assert not any(a.current_task_id() for _ in [0])
+    assert client.post(f"/uavs/{uid}/ground").status_code == 409  # already grounded
+    client.post(f"/actions/{r.json()['id']}/undo")
+    assert uid not in live.engine.grounded
+
+
+def test_alerts_persist_until_acknowledged(client, live):
+    live.alerts.raise_("station_offline", "S1", live.t)
+    a = next(x for x in client.get("/state").json()["alerts"] if x["subject"] == "S1")
+    assert not a["acked"]
+    live.alerts.clear_condition("station_offline", "S1")  # condition ends: alert stays
+    assert any(x["id"] == a["id"] for x in client.get("/state").json()["alerts"])
+    assert client.post(f"/alerts/{a['id']}/ack").json()["acked"]
+    assert client.post("/alerts/NOPE/ack").status_code == 404
+
+
+def test_operator_actions_and_seek_are_refused_in_replay(tmp_path):
+    s = SimSession(_cfg(), mode="replay")
+    app = create_app(s, runs_dir=tmp_path, start_thread=False)
+    with TestClient(app) as c:
+        assert (
+            c.post("/tasks", json={"type": "SAR", "priority": 5, "pos": [1, 1]}).status_code == 409
+        )
+        assert c.post("/uavs/SCOUT-01/ground").status_code == 409
+        assert (
+            c.post(
+                "/sim/control", json={"action": "algorithm", "algorithm": "greedy_nearest"}
+            ).status_code
+            == 409
+        )
+
+
+def test_live_seek_is_refused(client):
+    assert client.post("/sim/control", json={"action": "seek", "t": 10}).status_code == 409
+
+
+def test_play_pause_speed(client, live):
+    assert client.post("/sim/control", json={"action": "play"}).json()["playing"]
+    assert client.post("/sim/control", json={"action": "speed", "speed": 8}).json()["speed"] == 8
+    assert not client.post("/sim/control", json={"action": "pause"}).json()["playing"]
+    assert client.post("/sim/control", json={"action": "speed", "speed": 0}).status_code == 422
+
+
+def test_replay_seek_backwards_matches_forward_run():
+    """Replay re-simulates deterministically; a backward seek restores a checkpoint."""
+    s = SimSession(_cfg(), mode="replay", checkpoint_every_s=30.0)
+    s.advance_to(90.0)
+    pos_fwd = {a.id: a.uav.pos for a in s.engine._order}
+    s.seek(40.0)
+    assert s.t == pytest.approx(40.0)
+    s.seek(90.0)
+    assert {a.id: a.uav.pos for a in s.engine._order} == pos_fwd
+
+
+def test_runs_listing_and_load(tmp_path):
+    res = run(_cfg(duration_s=30.0), out_dir=tmp_path)
+    s = SimSession(_cfg())
+    app = create_app(s, runs_dir=tmp_path, start_thread=False)
+    with TestClient(app) as c:
+        runs = c.get("/runs").json()
+        assert [r["id"] for r in runs] == [res.run_dir.name]
+        detail = c.get(f"/runs/{res.run_dir.name}").json()
+        assert detail["seed"] == s.cfg.sim.seed
+        assert c.get("/runs/nope").status_code == 404
+        r = c.post("/sim/control", json={"action": "load", "run_id": res.run_dir.name})
+        assert r.status_code == 200
+        st = c.get("/state").json()
+        assert st["mode"] == "replay" and st["run_id"] == res.run_dir.name
+
+
+def test_stream_sends_full_state_then_deltas(client, live):
+    with client.websocket_connect("/stream?rate=20") as ws:
+        first = sch.Delta.model_validate_json(ws.receive_text())
+        assert first.kind == "full" and first.state is not None
+        live.advance_to(live.t + 5)
+        second = sch.Delta.model_validate_json(ws.receive_text())
+        assert second.kind == "delta" and second.seq == 2
+        third = sch.Delta.model_validate_json(ws.receive_text())
+        assert third.kind == "delta"
+
+
+def test_differ_sends_only_changed_entities():
+    d = Differ()
+    a = fixture("nominal")
+    assert d.next(a).kind == "full"
+    uavs = list(a.uavs)
+    uavs[0] = uavs[0].model_copy(update={"soc_wh": 1.0})
+    b = a.model_copy(update={"uavs": uavs, "tasks": a.tasks[1:]})
+    m = d.next(b)
+    assert [u["id"] for u in m.upserts["uavs"]] == [uavs[0].id]
+    assert m.removes["tasks"] == [a.tasks[0].id]
+    assert "uavs" not in m.removes
+
+
+@pytest.mark.parametrize("name", sorted(FIXTURES))
+def test_every_fixture_is_served(client, name):
+    st = sch.State.model_validate(client.get("/state", params={"fixture": name}).json())
+    assert st.mode == "fixture"
+    with client.websocket_connect(f"/stream?fixture={name}") as ws:
+        assert sch.Delta.model_validate_json(ws.receive_text()).kind == "full"
+
+
+def test_fixture_sizes(client):
+    assert len(fixture("stress_40").uavs) == 40 and len(fixture("stress_40").tasks) == 200
+    assert fixture("empty").uavs == []
+    assert fixture("disconnected").clock.status == "disconnected"
+    assert client.get("/state", params={"fixture": "nope"}).status_code == 404
+
+
+def test_openapi_has_every_endpoint_and_stream_types(client):
+    doc = openapi_schema(client.app)
+    paths = set(doc["paths"])
+    for p in (
+        "/state",
+        "/plan",
+        "/runs",
+        "/runs/{run_id}",
+        "/tasks",
+        "/tasks/{task_id}",
+        "/uavs/{uav_id}/ground",
+        "/alerts/{alert_id}/ack",
+        "/sim/control",
+    ):
+        assert p in paths
+    assert {"Delta", "State", "WorldStatic"} <= set(doc["components"]["schemas"])
