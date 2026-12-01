@@ -181,15 +181,22 @@ def figures_cmd(
     exp_dir: Annotated[Path, typer.Argument(help="Experiment directory (results.csv, runs/).")],
     out_dir: Annotated[Path | None, typer.Option(help="Default: <exp_dir>/figures.")] = None,
     seed: Annotated[int, typer.Option(help="Seed of the per-run figures.")] = 1,
+    contact_sheet: Annotated[
+        bool, typer.Option(help="Also write index.html, a contact sheet for review.")
+    ] = False,
 ) -> None:
-    """Write the report figures of an experiment (style from the design tokens)."""
-    from uavsim.viz.plots import save_report_figures
+    """Write the report figures of an experiment (PDF + PNG, style from the design tokens)."""
+    from uavsim.viz.plots import save_report_figures, write_contact_sheet
 
     if not (exp_dir / "results.csv").is_file():
         console.print(f"{exp_dir}: no results.csv", markup=False)
         raise typer.Exit(code=2)
-    for p in save_report_figures(exp_dir, out_dir, seed):
+    paths = save_report_figures(exp_dir, out_dir, seed)
+    for p in paths:
         console.print(f"wrote {p}", markup=False)
+    if contact_sheet and paths:
+        sheet = write_contact_sheet(paths, paths[0].parent / "index.html")
+        console.print(f"wrote {sheet}", markup=False)
 
 
 @app.command("openapi")

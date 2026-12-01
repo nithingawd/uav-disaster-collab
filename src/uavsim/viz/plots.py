@@ -1,21 +1,28 @@
 """Figures: the debug world map (Phase 1), energy-model validation (Phase 2) and the
-experiment report figures (PRD 9.12, Phase 8A.5).
+experiment report figures (PRD 9.12, Phase 8A.5, styled in 8B.11).
 
 All styling comes from ``uavsim.viz.style``. This module sets the figure *content* (data,
 axes, series, labels) and no colours, sizes or fonts of its own: a series that needs a
-fixed meaning asks ``style.semantic_color`` and falls back to Matplotlib's cycle (``Cn``).
+fixed meaning asks ``style`` and falls back to Matplotlib's cycle (``Cn``). The print rules
+(``docs/design/shape/figures.md``): no in-figure titles (captions carry them), sentence-case
+axis labels with units, direct labels where they fit, and every series told apart by line
+style, marker or fill pattern as well as ink.
 """
 
+import html
 import json
+import math
 import re
 from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
+from typing import Any
 
 import matplotlib as mpl
 import numpy as np
 import pandas as pd
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure
+from matplotlib.ticker import MaxNLocator
 from matplotlib.typing import ColorType
 from shapely.geometry import MultiPolygon, Polygon
 from shapely.geometry.base import BaseGeometry
@@ -35,27 +42,61 @@ from uavsim.viz import style
 from uavsim.world.world import World
 
 
+def _offset() -> float:
+    """Gap between a mark and its direct label, in points."""
+    return style.size("label_offset_pt") or 0.0
+
+
+def _panel_label(ax: Axes, text: str, above: bool = False) -> None:
+    """Name a small-multiple panel at its top-left corner, inside or just above the axes
+    (not a title: captions carry titles)."""
+    o = _offset()
+    ax.annotate(
+        text,
+        (0, 1),
+        xycoords="axes fraction",
+        xytext=(0, o) if above else (o, -o),
+        textcoords="offset points",
+        ha="left",
+        va="bottom" if above else "top",
+    )
+
+
+def _save(figs: Mapping[str, Figure], out_dir: Path) -> list[Path]:
+    """Write each figure as vector PDF and PNG; return the paths."""
+    out_dir.mkdir(parents=True, exist_ok=True)
+    paths = []
+    # savefig reads dpi, facecolour and the PDF font type (Type 42) at save time.
+    with mpl.rc_context(style.rc_params()):
+        for stem, fig in figs.items():
+            for ext in ("png", "pdf"):
+                p = out_dir / f"{stem}.{ext}"
+                fig.savefig(p, bbox_inches="tight")
+                paths.append(p)
+    return paths
+
+
 def _outline(ax: Axes, geoms: Iterable[BaseGeometry], label: str) -> None:
-    """Draw polygon outlines in one cycle colour with a single legend entry."""
-    color: ColorType | None = None
+    """Draw polygon outlines in one cycle style with a single legend entry."""
+    kw: dict[str, Any] = {}
     for g in geoms:
         parts = g.geoms if isinstance(g, MultiPolygon) else [g]
         for part in parts:
             if not isinstance(part, Polygon) or part.is_empty:
                 continue
             xs, ys = part.exterior.xy
-            (line,) = ax.plot(xs, ys, color=color, label=label if color is None else None)
-            color = line.get_color()
+            (line,) = ax.plot(xs, ys, label=None if kw else label, **kw)
+            kw = {"color": line.get_color(), "linestyle": line.get_linestyle()}
 
 
 def plot_world(world: World) -> Figure:
     """Static map of the world at its current time (engineering debug view)."""
     with mpl.rc_context(style.rc_params()):
-        fig = Figure(**style.figure_kwargs())
+        fig = Figure(**style.figure_kwargs(kind="map"))
         ax = fig.subplots()
         sx, sy = world.cfg.world.size_m
         img = ax.imshow(world.map.heights, origin="lower", extent=(0, sx, 0, sy))
-        fig.colorbar(img, ax=ax, label="building height (m)", shrink=0.8)
+        fig.colorbar(img, ax=ax, label="Building height (m)", shrink=0.8)
 
         h = world.hazards
         _outline(ax, [z.polygon for z in world.collapsed], "collapsed zone")
@@ -71,7 +112,7 @@ def plot_world(world: World) -> Figure:
         )
 
         g = world.comm_graph
-        edge_color: ColorType | None = None
+        edge_kw: dict[str, Any] = {}
         pos = {
             **{u.id: u.pos for u in world.uavs.values()},
             **{s.id: s.pos for s in world.stations.values()},
@@ -79,36 +120,44 @@ def plot_world(world: World) -> Figure:
         for a, b in sorted(g.edges()):
             pa, pb = pos[a], pos[b]
             (line,) = ax.plot(
-                [pa.x, pb.x],
-                [pa.y, pb.y],
-                color=edge_color,
-                label="comm link" if edge_color is None else None,
+                [pa.x, pb.x], [pa.y, pb.y], label=None if edge_kw else "comm link", **edge_kw
             )
-            edge_color = line.get_color()
+            edge_kw = {"color": line.get_color(), "linestyle": line.get_linestyle()}
 
+        # Point layers: each differs by marker as well as ink (grayscale-safe).
+        points: list[tuple[str, list[float], list[float]]] = []
         tasks = world.visible_tasks()
         for ttype in TaskType:
             pts = [t.location for t in tasks.values() if t.type == ttype]
             if pts:
-                ax.scatter([p.x for p in pts], [p.y for p in pts], label=f"task {ttype}")
-
+                points.append((f"task {ttype}", [p.x for p in pts], [p.y for p in pts]))
         sts = list(world.stations.values())
-        ax.scatter([s.pos.x for s in sts], [s.pos.y for s in sts], label="station")
-        for s in sts:
-            ax.annotate(s.id + ("" if s.online else " (offline)"), (s.pos.x, s.pos.y))
-
+        points.append(("station", [s.pos.x for s in sts], [s.pos.y for s in sts]))
         live = [u for u in world.uavs.values() if u.mode != "FAILED"]
         if live:
-            ax.scatter([u.pos.x for u in live], [u.pos.y for u in live], label="UAV")
+            points.append(("UAV", [u.pos.x for u in live], [u.pos.y for u in live]))
+        for i, (label, xs, ys) in enumerate(points):
+            st = style.series_style(i)
+            # More layers than series styles: the wrapped-around ones are drawn hollow.
+            hollow = st in [style.series_style(j) for j in range(i)]
+            ax.scatter(
+                xs,
+                ys,
+                marker=st["marker"],
+                label=label,
+                facecolors="none" if hollow else st["color"],
+                edgecolors=st["color"],
+            )
+        for s in sts:
+            ax.annotate(s.id + ("" if s.online else " (offline)"), (s.pos.x, s.pos.y))
 
         ax.set_xlim(0, sx)
         ax.set_ylim(0, sy)
         ax.set_aspect("equal")
         ax.set_xlabel("x (m)")
         ax.set_ylabel("y (m)")
-        ax.set_title(f"{world.scenario.name}  t = {world.t:.0f} s  seed = {world.cfg.sim.seed}")
-        ax.legend()
-        fig.tight_layout()
+        ax.grid(visible=False)
+        ax.legend(loc="upper left", bbox_to_anchor=(1.25, 1))
     return fig
 
 
@@ -116,12 +165,13 @@ def save_world_plot(world: World, out: Path) -> Path:
     """Render ``plot_world`` to ``out`` (parent directories are created)."""
     out.parent.mkdir(parents=True, exist_ok=True)
     fig = plot_world(world)
-    fig.savefig(out, bbox_inches="tight")
+    with mpl.rc_context(style.rc_params()):
+        fig.savefig(out, bbox_inches="tight")
     return out
 
 
 # --------------------------------------------------------------------------------------
-# Energy-model validation (Phase 2). Matplotlib defaults only, as for the world map.
+# Energy-model validation (Phase 2), re-rendered in the token style (PRD 8B.11).
 # --------------------------------------------------------------------------------------
 
 
@@ -139,9 +189,9 @@ def plot_power_vs_speed(model: EnergyModel, specs: Sequence[UAVSpec]) -> Figure:
     starts at the minimum wing speed.
     """
     with mpl.rc_context(style.rc_params()):
-        fig = Figure(**style.figure_kwargs())
-        axes = fig.subplots(2, (len(specs) + 1) // 2, squeeze=False).ravel()
-        for ax, s in zip(axes, specs, strict=False):
+        fig = Figure(**style.figure_kwargs(kind="wide"))
+        axes = fig.subplots(1, len(specs), squeeze=False).ravel()
+        for ax, s in zip(axes, specs, strict=True):
             v = np.linspace(0.0, s.max_speed, 301)
             rotor = [model.power(s, float(x), hover=True) for x in v]
             ax.plot(v, rotor, label="rotor-borne")
@@ -150,18 +200,31 @@ def plot_power_vs_speed(model: EnergyModel, specs: Sequence[UAVSpec]) -> Figure:
                 vw = v[v >= v_wing]
                 ax.plot(vw, [model.power(s, float(x)) for x in vw], label="wing-borne")
             v_min, p_min = min_power_speed(model, s)
-            ax.scatter([v_min], [p_min], label=f"min power {v_min:.1f} m/s")
-            ax.axvline(s.cruise_speed, linestyle="--", label=f"cruise {s.cruise_speed:g} m/s")
-            ax.set_title(s.cls)
-            ax.set_xlabel("airspeed (m/s)")
-            ax.set_ylabel("bus power (W)")
+            ax.plot([v_min], [p_min], linestyle="none", label="minimum power", **_marker(2))
+            ax.axvline(
+                s.cruise_speed,
+                linestyle="--",
+                color=style.semantic_color("figure.reference"),
+                label="cruise speed",
+            )
+            _panel_label(ax, s.cls, above=True)
+            ax.set_xlabel("Airspeed (m/s)")
             ax.set_ylim(bottom=0)
-            ax.legend()
-        for ax in axes[len(specs) :]:
-            ax.set_visible(False)
-        fig.suptitle("Power vs. airspeed (still air, no payload)")
+        axes[0].set_ylabel("Bus power (W)")
+        handles, labels = [], []
+        for ax in axes:  # one shared legend with every series once
+            for h, lab in zip(*ax.get_legend_handles_labels(), strict=True):
+                if lab not in labels:
+                    handles.append(h)
+                    labels.append(lab)
+        fig.legend(handles, labels, loc="lower center", bbox_to_anchor=(0.5, 1), ncols=4)
         fig.tight_layout()
     return fig
+
+
+def _marker(i: int) -> dict[str, Any]:
+    st = style.series_style(i)
+    return {"color": st["color"], "marker": st["marker"]}
 
 
 def plot_endurance_vs_payload(
@@ -171,15 +234,22 @@ def plot_endurance_vs_payload(
     with mpl.rc_context(style.rc_params()):
         fig = Figure(**style.figure_kwargs())
         ax = fig.subplots()
+        o = _offset()
         for s in specs:
             m = np.linspace(0.0, s.max_payload_kg, 41)
             minutes = [hover_endurance_s(model, s, float(x), usable_fraction) / 60 for x in m]
-            ax.plot(m, minutes, label=s.cls)
-        ax.set_xlabel("payload (kg)")
-        ax.set_ylabel("hover endurance (min)")
+            (line,) = ax.plot(m, minutes)
+            ax.annotate(
+                s.cls,
+                (m[-1], minutes[-1]),
+                xytext=(o, 0),
+                textcoords="offset points",
+                va="center",
+                color=line.get_color(),
+            )
+        ax.set_xlabel("Payload (kg)")
+        ax.set_ylabel("Hover endurance (min)")
         ax.set_ylim(bottom=0)
-        ax.set_title("Hover endurance vs. payload (usable energy, no reserve)")
-        ax.legend()
         fig.tight_layout()
     return fig
 
@@ -193,17 +263,17 @@ def plot_hover_vs_cruise(
     w = 0.4
     with mpl.rc_context(style.rc_params()):
         fig = Figure(**style.figure_kwargs())
-        ax_p, ax_e = fig.subplots(2, 1)
+        ax_p, ax_e = fig.subplots(2, 1, sharex=True)
         ax_p.bar(x - w / 2, [r.hover_w for r in rows], w, label="hover")
         ax_p.bar(x + w / 2, [r.cruise_w for r in rows], w, label="cruise")
-        ax_p.set_ylabel("bus power (W)")
-        ax_e.bar(x - w / 2, [r.hover_endurance_min for r in rows], w, label="hover")
-        ax_e.bar(x + w / 2, [r.cruise_endurance_min for r in rows], w, label="cruise")
-        ax_e.set_ylabel("endurance (min)")
+        ax_p.set_ylabel("Bus power (W)")
+        ax_e.bar(x - w / 2, [r.hover_endurance_min for r in rows], w)
+        ax_e.bar(x + w / 2, [r.cruise_endurance_min for r in rows], w)
+        ax_e.set_ylabel("Endurance (min)")
+        ax_e.set_xticks(x, [r.cls for r in rows])
         for ax in (ax_p, ax_e):
-            ax.set_xticks(x, [r.cls for r in rows])
-            ax.legend()
-        fig.suptitle("Hover vs. cruise (still air, no payload, no reserve)")
+            ax.grid(axis="x", visible=False)
+        ax_p.legend(loc="lower left", bbox_to_anchor=(0, 1), ncols=2)
         fig.tight_layout()
     return fig
 
@@ -211,23 +281,17 @@ def plot_hover_vs_cruise(
 def save_energy_plots(
     model: EnergyModel, specs: Sequence[UAVSpec], out_dir: Path, usable_fraction: float = 0.9
 ) -> list[Path]:
-    """Write the three Phase 2 validation figures to ``out_dir``; return their paths."""
-    out_dir.mkdir(parents=True, exist_ok=True)
+    """Write the three Phase 2 validation figures (PNG and PDF) to ``out_dir``."""
     figs = {
-        "power_vs_speed.png": plot_power_vs_speed(model, specs),
-        "endurance_vs_payload.png": plot_endurance_vs_payload(model, specs, usable_fraction),
-        "hover_vs_cruise.png": plot_hover_vs_cruise(model, specs, usable_fraction),
+        "power_vs_speed": plot_power_vs_speed(model, specs),
+        "endurance_vs_payload": plot_endurance_vs_payload(model, specs, usable_fraction),
+        "hover_vs_cruise": plot_hover_vs_cruise(model, specs, usable_fraction),
     }
-    paths = []
-    for name, fig in figs.items():
-        p = out_dir / name
-        fig.savefig(p, bbox_inches="tight")
-        paths.append(p)
-    return paths
+    return _save(figs, out_dir)
 
 
 # --------------------------------------------------------------------------------------
-# Experiment report figures (PRD 9.12). Content only; style from tokens in Phase 8B.
+# Experiment report figures (PRD 9.12, figures.md section 6).
 # --------------------------------------------------------------------------------------
 
 # UAV activity categories of the Gantt chart, from the tick ``mode`` column.
@@ -238,6 +302,46 @@ ACTIVITY = {
     "CHARGING": "charging",
     "QUEUED": "queue",
 }
+
+# Variant names that mark the proposed method (course purple, series style 0).
+PROPOSED = ("joint", "replanning", "proposed")
+
+# Rows above which a Gantt goes double-column and SoC traces become small multiples.
+MAX_SINGLE_COLUMN_ROWS = 13
+
+# Axis labels: sentence case with units.
+LABELS = {
+    "pwc": "Priority-weighted completion",
+    "energy_per_task_wh": "Energy per task (Wh)",
+    "critical_response_time_s": "Critical response time (s)",
+    "deadline_satisfaction_rate": "Deadline satisfaction rate",
+    "wall_s": "Wall-clock time (s)",
+    "latency_p95_s": "Planning latency, 95th percentile (s)",
+    "n_uavs": "Fleet size (UAVs)",
+}
+
+
+def label(column: str) -> str:
+    """Axis label for a results column."""
+    return LABELS.get(column, column.replace("_", " ").capitalize())
+
+
+def is_proposed(variant: str) -> bool:
+    return any(p in variant for p in PROPOSED)
+
+
+def variant_styles(variants: Iterable[Any]) -> dict[str, dict[str, Any]]:
+    """Variant -> ink, line style and marker. The proposed method comes first (purple),
+    the rest by sorted name, so one variant keeps one style in every figure of an
+    experiment. A ``color.semantic.variant.<name>`` token overrides the ink."""
+    order = sorted({str(v) for v in variants}, key=lambda n: (not is_proposed(n), n))
+    out = {}
+    for i, n in enumerate(order):
+        st = style.series_style(i)
+        st.setdefault("marker", "o")  # a dot plot needs a mark even without tokens
+        c = style.semantic_color(f"variant.{n}")
+        out[n] = {**st, "color": c} if c else st
+    return out
 
 
 def _color(meaning: str, i: int) -> ColorType:
@@ -250,39 +354,97 @@ def _ci(xs: Iterable[float]) -> tuple[float, float, float]:
 
 
 def plot_kpi_bars(results: pd.DataFrame, metric: str, variant_col: str = "variant") -> Figure:
-    """Mean of ``metric`` per variant with its 95 % bootstrap CI (one bar per variant)."""
-    variants = list(dict.fromkeys(results[variant_col]))
-    stats = [_ci(results.loc[results[variant_col] == v, metric]) for v in variants]
+    """Mean of ``metric`` per variant as a dot with its 95 % bootstrap CI whisker, each
+    seed a faint dot behind it. The proposed method is the top row; the others follow by
+    mean, largest first (figures.md section 6: replaces bars)."""
+    styles = variant_styles(results[variant_col])
+    vals = {
+        v: results.loc[results[variant_col].astype(str) == v, metric].astype(float).dropna()
+        for v in styles
+    }
+    stats = {v: _ci(vals[v]) for v in styles}
+    rows = [v for v in styles if is_proposed(v)]
+    rows += sorted((v for v in styles if not is_proposed(v)), key=lambda v: -stats[v][0])
     with mpl.rc_context(style.rc_params()):
         fig = Figure(**style.figure_kwargs())
         ax = fig.subplots()
-        ax.bar(
-            variants,
-            [m for m, _, _ in stats],
-            yerr=np.array([[lo for _, lo, _ in stats], [hi for _, _, hi in stats]]),
-            capsize=4,
-        )
-        ax.set_ylabel(metric)
-        ax.set_title(f"{metric}: mean and 95% CI over seeds")
+        for y, v in enumerate(rows):
+            st = styles[v]
+            ax.plot(
+                vals[v],
+                np.full(len(vals[v]), y),
+                linestyle="none",
+                marker=st["marker"],
+                color=st["color"],
+                alpha=style.alpha("seed"),
+            )
+            m, lo, hi = stats[v]
+            ax.errorbar(
+                m, y, xerr=[[lo], [hi]], linestyle="none", marker=st["marker"], color=st["color"]
+            )
+        ax.set_yticks(range(len(rows)), [f"{v} (n={len(vals[v])})" for v in rows])
+        ax.set_ylim(len(rows) - 0.5, -0.5)  # first row on top
+        ax.grid(axis="y", visible=False)
+        ax.set_xlabel(f"{label(metric)}: mean and 95 % CI")
         fig.tight_layout()
     return fig
 
 
-def plot_soc_traces(ticks: pd.DataFrame, reserve_wh: Mapping[str, float] | None = None) -> Figure:
-    """State of charge over time per UAV, with each UAV's reserve floor (PRD 21.4 item 4)."""
+def plot_soc_traces(
+    ticks: pd.DataFrame,
+    reserve_wh: Mapping[str, float] | None = None,
+    classes: Mapping[str, str] | None = None,
+) -> Figure:
+    """State of charge over time per UAV in neutral ink, the UAV with the least margin
+    over its reserve emphasised and labelled. Each UAV's reserve floor is a dashed line
+    in the same ink (PRD 21.4 item 4). Above 13 UAVs with ``classes`` given, one panel
+    per class."""
+    floors = reserve_wh or {}
+    groups = {str(u): g for u, g in ticks.groupby("uav_id", sort=True)}
+    margin = {u: float((g["soc_wh"] - floors.get(u, 0.0)).min()) for u, g in groups.items()}
+    low = min(margin, key=lambda u: margin[u])
+    panels: dict[str, list[str]] = {}
+    if classes and len(groups) > MAX_SINGLE_COLUMN_ROWS:
+        for u in groups:
+            panels.setdefault(classes.get(u, "other"), []).append(u)
+    else:
+        panels[""] = list(groups)
     with mpl.rc_context(style.rc_params()):
-        fig = Figure(**style.figure_kwargs())
-        ax = fig.subplots()
-        for i, (uid, g) in enumerate(ticks.groupby("uav_id", sort=True)):
-            c = _color(f"uav.{uid}", i)
-            ax.plot(g["t"], g["soc_wh"], color=c, label=str(uid))
-            if reserve_wh and uid in reserve_wh:
-                ax.axhline(reserve_wh[str(uid)], color=c, linestyle="--")
-        ax.set_xlabel("time (s)")
-        ax.set_ylabel("SoC (Wh)")
-        ax.set_title("SoC per UAV (dashed: reserve floor)")
-        ax.set_ylim(bottom=0)
-        ax.legend(ncols=2)
+        fig = Figure(**style.figure_kwargs(kind="wide" if len(panels) > 1 else "single"))
+        axes = fig.subplots(1, len(panels), sharey=True, squeeze=False).ravel()
+        for ax, (cls, uids) in zip(axes, panels.items(), strict=True):
+            for u in uids:
+                g, emph = groups[u], u == low
+                (line,) = ax.plot(
+                    g["t"],
+                    g["soc_wh"],
+                    color=style.semantic_color("soc.emphasis" if emph else "soc.trace"),
+                    linestyle="-",
+                    linewidth=None if emph else style.size("line_width_muted"),
+                    zorder=3 if emph else 2,
+                )
+                if u in floors:
+                    ax.axhline(
+                        floors[u],
+                        color=line.get_color(),
+                        linewidth=line.get_linewidth(),
+                        linestyle="--",
+                        zorder=line.get_zorder(),
+                    )
+                if emph:
+                    ax.annotate(
+                        f"{u}, least margin",
+                        (float(g["t"].iloc[-1]), float(g["soc_wh"].iloc[-1])),
+                        xytext=(_offset(), 0),
+                        textcoords="offset points",
+                        va="center",
+                        color=line.get_color(),
+                    )
+            if cls:
+                _panel_label(ax, cls)
+            ax.set_xlabel("Time (s)")
+            ax.set_ylim(bottom=0)
+        axes[0].set_ylabel("State of charge (Wh)")
         fig.tight_layout()
     return fig
 
@@ -306,88 +468,152 @@ def activity_segments(ticks: pd.DataFrame) -> dict[str, list[tuple[str, float, f
 
 
 def plot_activity_gantt(ticks: pd.DataFrame) -> Figure:
-    """UAV activity over time: task, transit, charging and queue (PRD 9.12)."""
+    """UAV activity over time: task, transit, charging and queue, each an ink plus a fill
+    pattern, and each UAV's failure as a thin rule in its row (PRD 9.12)."""
     segs = activity_segments(ticks)
     kinds = list(dict.fromkeys(ACTIVITY.values()))
+    uavs = sorted(segs)
+    failed = ticks[ticks["mode"] == "FAILED"].groupby("uav_id")["t"].min()
     with mpl.rc_context(style.rc_params()):
-        fig = Figure(**style.figure_kwargs())
+        fig = Figure(
+            **style.figure_kwargs(kind="wide" if len(uavs) > MAX_SINGLE_COLUMN_ROWS else "single")
+        )
         ax = fig.subplots()
-        uavs = sorted(segs)
-        for k_i, kind in enumerate(kinds):
-            c = _color(f"activity.{kind}", k_i)
-            label: str | None = kind  # legend entry on the first bar of each activity only
+        ground = mpl.rcParams["axes.facecolor"]  # pattern lines in paper ink, over the fill
+        for k_i, act in enumerate(kinds):
+            c = _color(f"activity.{act}", k_i)
+            lab: str | None = act  # legend entry on the first bar of each activity only
             for row, uid in enumerate(uavs):
-                bars = [(s, d) for a, s, d in segs[uid] if a == kind]
+                bars = [(s, d) for a, s, d in segs[uid] if a == act]
                 if bars:
-                    ax.broken_barh(bars, (row - 0.4, 0.8), facecolors=c, label=label)
-                    label = None
+                    ax.broken_barh(
+                        bars,
+                        (row - 0.4, 0.8),
+                        facecolors=c,
+                        edgecolors=ground,
+                        linewidth=0,
+                        hatch=style.hatch(f"activity.{act}"),
+                        label=lab,
+                    )
+                    lab = None
+        fail_label = "failure"
+        for row, uid in enumerate(uavs):
+            if uid in failed.index:
+                ax.vlines(
+                    failed[uid],
+                    row - 0.5,
+                    row + 0.5,
+                    color=style.semantic_color("event.failure"),
+                    label=fail_label,
+                )
+                fail_label = "_nolegend_"
         ax.set_yticks(range(len(uavs)), uavs)
-        ax.set_xlabel("time (s)")
-        ax.set_title("UAV activity")
-        ax.legend()
+        ax.set_ylim(len(uavs) - 0.5, -0.5)  # first UAV on top
+        ax.grid(axis="y", visible=False)
+        ax.set_xlabel("Time (s)")
+        ax.legend(loc="lower left", bbox_to_anchor=(0, 1), ncols=5, borderaxespad=0)
         fig.tight_layout()
     return fig
 
 
 def plot_station_occupancy(stations: pd.DataFrame) -> Figure:
-    """Occupied pads and queue length over time, one panel per station."""
+    """Occupied pads and queue length over time, one panel per station, with offline
+    periods as a hatched band."""
     ids = sorted(stations["station_id"].unique())
+    ncols = 1 if len(ids) <= 2 else 2
     with mpl.rc_context(style.rc_params()):
-        fig = Figure(**style.figure_kwargs())
-        axes = fig.subplots(len(ids), 1, sharex=True, squeeze=False).ravel()
-        for ax, sid in zip(axes, ids, strict=True):
+        fig = Figure(**style.figure_kwargs(kind="single" if ncols == 1 else "wide"))
+        axes = fig.subplots(
+            math.ceil(len(ids) / ncols), ncols, sharex=True, sharey=True, squeeze=False
+        )
+        for ax, sid in zip(axes.ravel(), ids, strict=False):
             g = stations[stations["station_id"] == sid].sort_values("t")
+            t = g["t"].to_numpy(dtype=float)
             ax.step(
-                g["t"],
+                t,
                 g["occupancy"],
                 where="post",
                 color=_color("station.occupancy", 0),
-                label="occupied",
+                label="occupied pads",
             )
             ax.step(
-                g["t"],
+                t,
                 g["queue_len"],
                 where="post",
                 color=_color("station.queue", 1),
+                linestyle="--",
                 label="queue",
             )
-            off = g.loc[~g["online"].astype(bool), "t"]
-            if len(off):
-                ax.plot(
-                    off,
-                    np.zeros(len(off)),
-                    "|",
-                    color=_color("station.offline", 2),
-                    label="offline",
+            off = ~g["online"].astype(bool).to_numpy()
+            dt = float(np.median(np.diff(t))) if len(t) > 1 else 1.0
+            edges = np.flatnonzero(np.diff(np.r_[0, off.astype(int), 0]))
+            for k, (a, b) in enumerate(zip(edges[::2], edges[1::2], strict=True)):
+                ax.axvspan(
+                    t[a],
+                    t[b - 1] + dt,
+                    facecolor="none",
+                    edgecolor=_color("station.offline", 2),
+                    linewidth=0,
+                    hatch=style.hatch("station.offline"),
+                    label="offline" if k == 0 else None,
                 )
-            ax.set_ylabel(str(sid))
-            ax.legend(loc="upper right")
-        axes[-1].set_xlabel("time (s)")
-        fig.suptitle("Station occupancy and queue")
+            _panel_label(ax, str(sid))
+            ax.set_ylim(bottom=0)
+            ax.yaxis.set_major_locator(MaxNLocator(integer=True))
+        for ax in axes.ravel()[len(ids) :]:
+            ax.set_visible(False)
+        for ax in axes[-1]:
+            ax.set_xlabel("Time (s)")
+        for ax in axes[:, 0]:
+            ax.set_ylabel("UAVs")
+        handles: dict[str, Any] = {}
+        for ax in axes.ravel():
+            for h, lab in zip(*ax.get_legend_handles_labels(), strict=True):
+                handles.setdefault(lab, h)
         fig.tight_layout()
+        fig.legend(
+            list(handles.values()),
+            list(handles),
+            loc="lower left",
+            bbox_to_anchor=(0, 1),
+            ncols=3,
+            bbox_transform=axes[0, 0].transAxes,
+            borderaxespad=0,
+        )
     return fig
 
 
 def plot_response_cdf(times: Mapping[str, Sequence[float]]) -> Figure:
-    """Empirical CDF of critical-task response times (release to start), per variant."""
+    """Empirical CDF of critical-task response times (release to start), per variant,
+    each labelled on its curve with its ``n``."""
+    styles = variant_styles(times)
+    o = _offset()
     with mpl.rc_context(style.rc_params()):
         fig = Figure(**style.figure_kwargs())
         ax = fig.subplots()
-        for i, (name, xs) in enumerate(times.items()):
-            x = np.sort(np.asarray(xs, dtype=float))
-            if x.size:
-                ax.step(
-                    x,
-                    np.arange(1, x.size + 1) / x.size,
-                    where="post",
-                    color=_color(f"variant.{name}", i),
-                    label=f"{name} (n={x.size})",
-                )
-        ax.set_xlabel("critical response time (s)")
-        ax.set_ylabel("fraction of critical tasks started")
+        names = [n for n in times if len(times[n])]
+        for i, name in enumerate(names):
+            st = styles[str(name)]
+            x = np.sort(np.asarray(times[name], dtype=float))
+            y = np.arange(1, x.size + 1) / x.size
+            ax.step(x, y, where="post", color=st["color"], linestyle=st.get("linestyle"))
+            # Labels sit at staggered quantiles so they never share a height.
+            q = 0.25 + 0.5 * i / max(len(names) - 1, 1)
+            k = min(max(math.ceil(q * x.size) - 1, 0), x.size - 1)
+            ax.plot(x[k], y[k], linestyle="none", marker=st["marker"], color=st["color"])
+            ax.annotate(
+                f"{name} (n={x.size})",
+                (x[k], y[k]),
+                xytext=(-o, o),
+                textcoords="offset points",
+                ha="right",
+                va="bottom",
+                color=st["color"],
+            )
+        ax.set_xlabel("Critical response time (s)")
+        ax.set_ylabel("Critical tasks started (fraction)")
+        ax.set_xlim(left=0)
         ax.set_ylim(0, 1)
-        ax.set_title("Critical response time CDF")
-        ax.legend()
         fig.tight_layout()
     return fig
 
@@ -409,59 +635,76 @@ def plot_pareto(
     variant_col: str = "variant",
 ) -> Figure:
     """Mean ``y`` (higher is better) against mean ``x`` (lower is better) per variant, with
-    95 % CIs and the Pareto front."""
-    variants = list(dict.fromkeys(results[variant_col]))
-    sx = {v: _ci(results.loc[results[variant_col] == v, x]) for v in variants}
-    sy = {v: _ci(results.loc[results[variant_col] == v, y]) for v in variants}
-    front = pareto_front({v: (sx[v][0], sy[v][0]) for v in variants})
+    95 % CI crosses, the Pareto front dashed and variant names beside the points."""
+    styles = variant_styles(results[variant_col])
+    col = results[variant_col].astype(str)
+    sx = {v: _ci(results.loc[col == v, x]) for v in styles}
+    sy = {v: _ci(results.loc[col == v, y]) for v in styles}
+    front = pareto_front({v: (sx[v][0], sy[v][0]) for v in styles})
+    o = _offset()
     with mpl.rc_context(style.rc_params()):
         fig = Figure(**style.figure_kwargs())
         ax = fig.subplots()
-        for i, v in enumerate(variants):
+        ax.plot(
+            [sx[v][0] for v in front],
+            [sy[v][0] for v in front],
+            linestyle="--",
+            color=style.semantic_color("figure.reference"),
+            zorder=1,
+        )
+        for v, st in styles.items():
             ax.errorbar(
                 sx[v][0],
                 sy[v][0],
                 xerr=[[sx[v][1]], [sx[v][2]]],
                 yerr=[[sy[v][1]], [sy[v][2]]],
-                fmt="o",
-                color=_color(f"variant.{v}", i),
-                label=v,
+                linestyle="none",
+                marker=st["marker"],
+                color=st["color"],
             )
-        ax.plot(
-            [sx[v][0] for v in front],
-            [sy[v][0] for v in front],
-            linestyle="--",
-            label="Pareto front",
-        )
-        ax.set_xlabel(f"{x} (lower is better)")
-        ax.set_ylabel(f"{y} (higher is better)")
-        ax.set_title(f"{y} vs {x}")
-        ax.legend()
+            ax.annotate(
+                v,
+                (sx[v][0], sy[v][0]),
+                xytext=(o, o),
+                textcoords="offset points",
+                color=st["color"],
+            )
+        ax.set_xlabel(f"{label(x)}, lower is better")
+        ax.set_ylabel(f"{label(y)}, higher is better")
+        ax.margins(0.2)
         fig.tight_layout()
     return fig
 
 
 def plot_scalability(results: pd.DataFrame, x: str, y: str, variant_col: str = "variant") -> Figure:
-    """Mean ``y`` with 95 % CI against a size parameter ``x``, one curve per variant."""
+    """Mean ``y`` with 95 % CI against a size parameter ``x``, one labelled curve per
+    variant."""
+    styles = variant_styles(results[variant_col])
+    o = _offset()
     with mpl.rc_context(style.rc_params()):
         fig = Figure(**style.figure_kwargs())
         ax = fig.subplots()
-        for i, (v, g) in enumerate(results.groupby(variant_col, sort=False)):
+        for v, g in results.groupby(results[variant_col].astype(str), sort=False):
+            st = styles[str(v)]
             xs = sorted(g[x].unique())
-            st = [_ci(g.loc[g[x] == xv, y]) for xv in xs]
+            means = [_ci(g.loc[g[x] == xv, y]) for xv in xs]
             ax.errorbar(
                 xs,
-                [m for m, _, _ in st],
-                yerr=[[lo for _, lo, _ in st], [hi for _, _, hi in st]],
-                marker="o",
-                capsize=3,
-                color=_color(f"variant.{v}", i),
-                label=str(v),
+                [m for m, _, _ in means],
+                yerr=[[lo for _, lo, _ in means], [hi for _, _, hi in means]],
+                elinewidth=style.size("hairline"),
+                **st,
             )
-        ax.set_xlabel(x)
-        ax.set_ylabel(y)
-        ax.set_title(f"{y} vs {x}")
-        ax.legend()
+            ax.annotate(
+                str(v),
+                (xs[-1], means[-1][0]),
+                xytext=(o, 0),
+                textcoords="offset points",
+                va="center",
+                color=st["color"],
+            )
+        ax.set_xlabel(label(x))
+        ax.set_ylabel(label(y))
         fig.tight_layout()
     return fig
 
@@ -489,25 +732,25 @@ def latest_runs(variant_dir: Path) -> dict[int, Path]:
 
 
 def save_report_figures(exp_dir: Path, out_dir: Path | None = None, seed: int = 1) -> list[Path]:
-    """All report figures for an experiment directory (``results.csv`` and ``runs/``).
+    """All report figures for an experiment directory (``results.csv`` and ``runs/``), each
+    as vector PDF and 300 dpi PNG.
 
-    KPI bars, Pareto and the response CDF use every run; SoC traces, the activity Gantt and
+    KPI dots, Pareto and the response CDF use every run; SoC traces, the activity Gantt and
     station occupancy use each variant's run of ``seed``. A sweep with an ``n_uavs`` column
     also gets scalability curves.
     """
     out = out_dir or exp_dir / "figures"
-    out.mkdir(parents=True, exist_ok=True)
     res = pd.read_csv(exp_dir / "results.csv")
     figs: dict[str, Figure] = {}
     for k in REPORT_KPIS:
         if k in res.columns:
-            figs[f"kpi_{k}.png"] = plot_kpi_bars(res, k)
+            figs[f"kpi_{k}"] = plot_kpi_bars(res, k)
     if {"pwc", "energy_per_task_wh"} <= set(res.columns):
-        figs["pareto_pwc_energy.png"] = plot_pareto(res)
+        figs["pareto_pwc_energy"] = plot_pareto(res)
     if "n_uavs" in res.columns:
         for k in ("wall_s", "latency_p95_s", "pwc"):
             if k in res.columns:
-                figs[f"scalability_{k}.png"] = plot_scalability(res, "n_uavs", k)
+                figs[f"scalability_{k}"] = plot_scalability(res, "n_uavs", k)
     times: dict[str, list[float]] = {}
     for vdir in sorted(p for p in (exp_dir / "runs").glob("*") if p.is_dir()):
         runs = latest_runs(vdir)
@@ -520,17 +763,46 @@ def save_report_figures(exp_dir: Path, out_dir: Path | None = None, seed: int = 
         ticks = pd.read_parquet(r / "ticks.parquet")
         per_uav = json.loads((r / "summary.json").read_text()).get("per_uav", {})
         floors = {u: d["reserve_floor_wh"] for u, d in per_uav.items() if "reserve_floor_wh" in d}
-        figs[f"soc_{vdir.name}_s{seed}.png"] = plot_soc_traces(ticks, floors)
-        figs[f"activity_{vdir.name}_s{seed}.png"] = plot_activity_gantt(ticks)
+        classes = {u: d["cls"] for u, d in per_uav.items() if "cls" in d}
+        figs[f"soc_{vdir.name}_s{seed}"] = plot_soc_traces(ticks, floors, classes)
+        figs[f"activity_{vdir.name}_s{seed}"] = plot_activity_gantt(ticks)
         if (r / "stations.parquet").is_file():
-            figs[f"stations_{vdir.name}_s{seed}.png"] = plot_station_occupancy(
+            figs[f"stations_{vdir.name}_s{seed}"] = plot_station_occupancy(
                 pd.read_parquet(r / "stations.parquet")
             )
     if any(times.values()):
-        figs["response_cdf.png"] = plot_response_cdf(times)
-    paths = []
-    for name, fig in figs.items():
-        p = out / name
-        fig.savefig(p, bbox_inches="tight")
-        paths.append(p)
-    return paths
+        figs["response_cdf"] = plot_response_cdf(times)
+    return _save(figs, out)
+
+
+def write_contact_sheet(paths: Sequence[Path], out: Path) -> Path:
+    """An HTML contact sheet for figure review (PRD 8B.11): every PNG at its print width,
+    once in colour and once in grayscale, with a link to its PDF."""
+    from PIL import Image
+
+    dpi = style.size("dpi") or mpl.rcParams["savefig.dpi"]
+    rows = []
+    for p in paths:
+        if p.suffix != ".png":
+            continue
+        src = html.escape(p.relative_to(out.parent).as_posix())
+        with Image.open(p) as im:
+            width = round(im.size[0] / float(dpi) * 96)  # CSS px per inch: print size
+        pdf = p.with_suffix(".pdf")
+        link = (
+            f' <a href="{html.escape(pdf.relative_to(out.parent).as_posix())}">PDF</a>'
+            if pdf.is_file()
+            else ""
+        )
+        rows.append(
+            f'<figure><img src="{src}" width="{width}" alt="{html.escape(p.stem)}"> '
+            f'<img src="{src}" width="{width}" alt="{html.escape(p.stem)} in grayscale" '
+            f'style="filter: grayscale(1)"><figcaption>{html.escape(p.stem)}{link}'
+            "</figcaption></figure>"
+        )
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(
+        '<!doctype html>\n<html lang="en"><meta charset="utf-8">\n'
+        "<title>Report figures</title>\n<h1>Report figures</h1>\n" + "\n".join(rows) + "\n</html>\n"
+    )
+    return out

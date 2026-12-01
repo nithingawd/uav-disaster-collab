@@ -62,3 +62,47 @@ def test_token_file_must_be_an_object(tmp_path):
     p.write_text(json.dumps([1, 2]))
     with pytest.raises(ValueError):
         style.load_tokens(p)
+
+
+PRINT = {
+    **DUMMY,
+    "font": {"family": {"chart": "Barlow Semi Condensed"}, "size": {"chart": 8, "chart_tick": 7}},
+    "size": {"chart": {"figure_in": [3.5, 2.4], "figure_wide_in": [7.16, 2.8], "hairline": 0.3}},
+    "figure": {
+        "series": {"dashes": [[], [4, 1.5]], "markers": ["o", "s"]},
+        "hatch": {"activity": {"transit": "////"}},
+        "output": {"fonttype": 42},
+    },
+}
+
+
+def test_print_rules_map_to_rc_params():
+    rc = style.rc_params(PRINT)
+    assert rc["xtick.labelsize"] == rc["ytick.labelsize"] == 7 and rc["axes.labelsize"] == 8
+    assert rc["grid.linewidth"] == 0.3 and rc["pdf.fonttype"] == 42
+    assert rc["axes.prop_cycle"].by_key()["linestyle"] == ["-", (0, (4, 1.5))]
+    assert style.figure_kwargs(PRINT, kind="wide") == {"figsize": (7.16, 2.8)}
+
+
+def test_bundled_font_is_registered():
+    assert "Barlow Semi Condensed" in style.register_fonts()
+    rc = style.rc_params(PRINT)
+    with mpl.rc_context(rc):
+        found = mpl.font_manager.findfont(mpl.font_manager.FontProperties(family=rc["font.family"]))
+    assert "BarlowSemiCondensed" in found
+
+
+def test_series_styles_differ_in_ink_dash_and_marker():
+    a, b = style.series_style(0, PRINT), style.series_style(1, PRINT)
+    assert a == {"color": "#ff0000", "linestyle": "-", "marker": "o"}
+    assert all(a[k] != b[k] for k in a)
+    assert style.series_style(0, {}) == {"color": "C0"}
+    assert style.hatch("activity.transit", PRINT) == "////"
+    assert style.hatch("activity.task", PRINT) is None
+
+
+def test_print_style_sheet_loads(tmp_path):
+    out = style.write_mplstyle(tmp_path / "print.mplstyle", PRINT)
+    with plt.style.context(str(out)):
+        assert mpl.rcParams["pdf.fonttype"] == 42
+        assert mpl.rcParams["axes.prop_cycle"].by_key()["linestyle"][0] == "-"
