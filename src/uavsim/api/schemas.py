@@ -197,6 +197,11 @@ class Delta(_Model):
     scalars: dict[str, object] = Field(default_factory=dict)
     upserts: dict[str, list[dict[str, object]]] = Field(default_factory=dict)
     removes: dict[str, list[str]] = Field(default_factory=dict)
+    order: dict[str, list[str]] = Field(
+        default_factory=dict,
+        description="A collection's full key order, sent only when it changed "
+        "(the server sorts alerts by acknowledgement and time, tasks by id, ...).",
+    )
 
 
 class PlanStep(_Model):

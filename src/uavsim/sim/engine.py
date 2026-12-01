@@ -43,6 +43,7 @@ from uavsim.agents.reflexes import (
     escape_hazard,
     land_back,
     lost_link,
+    reserve_floor_wh,
     return_to_station,
 )
 from uavsim.agents.uav_agent import (
@@ -1246,6 +1247,7 @@ class SimEngine:
         extra = {
             "sar_coverage": tk["sar_coverage"],
             "sim_vs_plan_soc_mad": (sum(devs) / len(devs)) if devs else None,
+            "critical_response_times_s": tk["critical_response_times_s"],  # response CDF
         }
         per_uav = {
             a.id: {
@@ -1254,6 +1256,7 @@ class SimEngine:
                 "airborne_s": stats[a.id].airborne_s,
                 "productive_s": stats[a.id].productive_s,
                 "final_soc_wh": a.battery.soc_wh,
+                "reserve_floor_wh": reserve_floor_wh(a, self.energy),
                 "final_mode": a.uav.mode,
                 "connected_frac": conn.get(a.id),
                 "emergency_returns": stats[a.id].emergency_returns,

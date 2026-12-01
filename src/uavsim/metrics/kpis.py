@@ -114,6 +114,7 @@ def task_kpis(ledger: TaskLedger) -> dict[str, Any]:
     return {
         "pwc": pwc,
         "critical_response_time_s": _mean(resp),
+        "critical_response_times_s": resp,
         "critical_started": len(resp),
         "critical_released": len(crit),
         "deadline_satisfaction_rate": len(on_time) / len(live) if live else None,

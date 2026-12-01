@@ -182,6 +182,19 @@ def test_differ_sends_only_changed_entities():
     assert [u["id"] for u in m.upserts["uavs"]] == [uavs[0].id]
     assert m.removes["tasks"] == [a.tasks[0].id]
     assert "uavs" not in m.removes
+    assert m.order == {}  # removing and editing keep the order the client already has
+
+
+def test_differ_sends_the_order_only_when_the_client_cannot_infer_it():
+    d = Differ()
+    a = fixture("nominal")
+    d.next(a)
+    appended = a.tasks[-1].model_copy(update={"id": "ZZZ-NEW"})
+    assert d.next(a.model_copy(update={"tasks": [*a.tasks, appended]})).order == {}
+    first = a.tasks[0].model_copy(update={"id": "AAA-NEW"})
+    tasks = [first, *a.tasks, appended]
+    m = d.next(a.model_copy(update={"tasks": tasks}))
+    assert m.order == {"tasks": [t.id for t in tasks]}
 
 
 @pytest.mark.parametrize("name", sorted(FIXTURES))

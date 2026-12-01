@@ -176,6 +176,84 @@ def experiment_cmd(
     console.print(f"wrote {report}", markup=False)
 
 
+@app.command("figures")
+def figures_cmd(
+    exp_dir: Annotated[Path, typer.Argument(help="Experiment directory (results.csv, runs/).")],
+    out_dir: Annotated[Path | None, typer.Option(help="Default: <exp_dir>/figures.")] = None,
+    seed: Annotated[int, typer.Option(help="Seed of the per-run figures.")] = 1,
+) -> None:
+    """Write the report figures of an experiment (style from the design tokens)."""
+    from uavsim.viz.plots import save_report_figures
+
+    if not (exp_dir / "results.csv").is_file():
+        console.print(f"{exp_dir}: no results.csv", markup=False)
+        raise typer.Exit(code=2)
+    for p in save_report_figures(exp_dir, out_dir, seed):
+        console.print(f"wrote {p}", markup=False)
+
+
+@app.command("openapi")
+def openapi_cmd(
+    out: Annotated[Path, typer.Option(help="Output JSON file.")] = Path(
+        "frontend/src/api/openapi.json"
+    ),
+) -> None:
+    """Write the API's OpenAPI document (input of ``npm run gen:api``)."""
+    import json
+
+    from uavsim.api.fixtures import fixture_world
+    from uavsim.api.server import create_app, openapi_schema
+
+    # The schema does not depend on the session; a fixture-only app avoids building a sim.
+    doc = openapi_schema(create_app(_FixtureOnly(fixture_world()), start_thread=False))  # type: ignore[arg-type]
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(doc, indent=2, sort_keys=True) + "\n")
+    console.print(f"wrote {out}", markup=False)
+
+
+class _FixtureOnly:
+    """Stand-in session for schema generation; never served."""
+
+    def __init__(self, world: object) -> None:
+        self.world = world
+
+
+@app.command("dashboard")
+def dashboard_cmd(
+    config: Annotated[Path, typer.Option(help="Run config YAML.")] = Path("configs/default.yaml"),
+    port: Annotated[int, typer.Option(help="API port.")] = 8000,
+    runs_dir: Annotated[Path, typer.Option(help="Saved runs for replay.")] = Path("runs"),
+    research: Annotated[
+        bool, typer.Option("--research", help="Research/demo mode (algorithm switching).")
+    ] = False,
+    frontend: Annotated[
+        bool, typer.Option("--frontend/--no-frontend", help="Also start the Vite dev server.")
+    ] = True,
+) -> None:
+    """Start the ops console API (live session) and the frontend dev server."""
+    import subprocess
+
+    import uvicorn
+
+    from uavsim.api.server import create_app
+    from uavsim.api.sim_control import SimSession
+    from uavsim.core.config import load_config
+
+    try:
+        session = SimSession(load_config(config), research=research)
+    except UavsimError as exc:
+        console.print(str(exc), markup=False)
+        raise typer.Exit(code=2) from exc
+    vite = None
+    if frontend:
+        vite = subprocess.Popen(["npm", "--prefix", "frontend", "run", "dev"])
+    try:
+        uvicorn.run(create_app(session, runs_dir=runs_dir), host="127.0.0.1", port=port)
+    finally:
+        if vite is not None:
+            vite.terminate()
+
+
 def _fmt(v: object) -> str:
     if v is None:
         return "-"

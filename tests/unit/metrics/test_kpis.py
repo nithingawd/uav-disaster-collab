@@ -25,6 +25,7 @@ def test_task_kpis():
     k = task_kpis(led)
     assert k["pwc"] == pytest.approx(10 / 15)
     assert k["critical_response_time_s"] == pytest.approx(45.0)
+    assert sum(k["critical_response_times_s"]) / 2 == pytest.approx(45.0)  # response CDF data
     assert k["deadline_satisfaction_rate"] == pytest.approx(1 / 4)
     assert k["survey_coverage"] == pytest.approx(0.45)
     assert k["tasks_released"] == 4 and k["tasks_cancelled"] == 1

@@ -1,14 +1,19 @@
-"""Engineering figures: the debug world map (Phase 1) and energy-model validation (Phase 2).
+"""Figures: the debug world map (Phase 1), energy-model validation (Phase 2) and the
+experiment report figures (PRD 9.12, Phase 8A.5).
 
-All styling comes from ``uavsim.viz.style``. This module uses Matplotlib's default colour
-cycle and markers and sets no colours, sizes or fonts of its own.
+All styling comes from ``uavsim.viz.style``. This module sets the figure *content* (data,
+axes, series, labels) and no colours, sizes or fonts of its own: a series that needs a
+fixed meaning asks ``style.semantic_color`` and falls back to Matplotlib's cycle (``Cn``).
 """
 
-from collections.abc import Iterable, Sequence
+import json
+import re
+from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
 
 import matplotlib as mpl
 import numpy as np
+import pandas as pd
 from matplotlib.axes import Axes
 from matplotlib.figure import Figure
 from matplotlib.typing import ColorType
@@ -25,6 +30,7 @@ from uavsim.energy.models import (
     hover_endurance_s,
     min_power_speed,
 )
+from uavsim.metrics.stats import bootstrap_ci
 from uavsim.viz import style
 from uavsim.world.world import World
 
@@ -215,6 +221,316 @@ def save_energy_plots(
     paths = []
     for name, fig in figs.items():
         p = out_dir / name
+        fig.savefig(p, bbox_inches="tight")
+        paths.append(p)
+    return paths
+
+
+# --------------------------------------------------------------------------------------
+# Experiment report figures (PRD 9.12). Content only; style from tokens in Phase 8B.
+# --------------------------------------------------------------------------------------
+
+# UAV activity categories of the Gantt chart, from the tick ``mode`` column.
+ACTIVITY = {
+    "TASK": "task",
+    "TRANSIT": "transit",
+    "RTB": "transit",
+    "CHARGING": "charging",
+    "QUEUED": "queue",
+}
+
+
+def _color(meaning: str, i: int) -> ColorType:
+    return style.semantic_color(meaning) or f"C{i % 10}"
+
+
+def _ci(xs: Iterable[float]) -> tuple[float, float, float]:
+    m = bootstrap_ci(list(xs))
+    return m.mean, m.mean - m.lo, m.hi - m.mean
+
+
+def plot_kpi_bars(results: pd.DataFrame, metric: str, variant_col: str = "variant") -> Figure:
+    """Mean of ``metric`` per variant with its 95 % bootstrap CI (one bar per variant)."""
+    variants = list(dict.fromkeys(results[variant_col]))
+    stats = [_ci(results.loc[results[variant_col] == v, metric]) for v in variants]
+    with mpl.rc_context(style.rc_params()):
+        fig = Figure(**style.figure_kwargs())
+        ax = fig.subplots()
+        ax.bar(
+            variants,
+            [m for m, _, _ in stats],
+            yerr=np.array([[lo for _, lo, _ in stats], [hi for _, _, hi in stats]]),
+            capsize=4,
+        )
+        ax.set_ylabel(metric)
+        ax.set_title(f"{metric}: mean and 95% CI over seeds")
+        fig.tight_layout()
+    return fig
+
+
+def plot_soc_traces(ticks: pd.DataFrame, reserve_wh: Mapping[str, float] | None = None) -> Figure:
+    """State of charge over time per UAV, with each UAV's reserve floor (PRD 21.4 item 4)."""
+    with mpl.rc_context(style.rc_params()):
+        fig = Figure(**style.figure_kwargs())
+        ax = fig.subplots()
+        for i, (uid, g) in enumerate(ticks.groupby("uav_id", sort=True)):
+            c = _color(f"uav.{uid}", i)
+            ax.plot(g["t"], g["soc_wh"], color=c, label=str(uid))
+            if reserve_wh and uid in reserve_wh:
+                ax.axhline(reserve_wh[str(uid)], color=c, linestyle="--")
+        ax.set_xlabel("time (s)")
+        ax.set_ylabel("SoC (Wh)")
+        ax.set_title("SoC per UAV (dashed: reserve floor)")
+        ax.set_ylim(bottom=0)
+        ax.legend(ncols=2)
+        fig.tight_layout()
+    return fig
+
+
+def activity_segments(ticks: pd.DataFrame) -> dict[str, list[tuple[str, float, float]]]:
+    """Per UAV, ``(activity, start_s, duration_s)`` runs of the ``ACTIVITY`` categories."""
+    out: dict[str, list[tuple[str, float, float]]] = {}
+    for uid, g in ticks.sort_values("t").groupby("uav_id", sort=True):
+        t = g["t"].to_numpy()
+        act = g["mode"].map(ACTIVITY).to_numpy()
+        dt = float(np.median(np.diff(t))) if len(t) > 1 else 1.0
+        segs: list[tuple[str, float, float]] = []
+        start = 0
+        for i in range(1, len(t) + 1):
+            if i == len(t) or act[i] != act[start]:
+                if isinstance(act[start], str):
+                    segs.append((act[start], float(t[start]), float(t[i - 1] - t[start] + dt)))
+                start = i
+        out[str(uid)] = segs
+    return out
+
+
+def plot_activity_gantt(ticks: pd.DataFrame) -> Figure:
+    """UAV activity over time: task, transit, charging and queue (PRD 9.12)."""
+    segs = activity_segments(ticks)
+    kinds = list(dict.fromkeys(ACTIVITY.values()))
+    with mpl.rc_context(style.rc_params()):
+        fig = Figure(**style.figure_kwargs())
+        ax = fig.subplots()
+        uavs = sorted(segs)
+        for k_i, kind in enumerate(kinds):
+            c = _color(f"activity.{kind}", k_i)
+            label: str | None = kind  # legend entry on the first bar of each activity only
+            for row, uid in enumerate(uavs):
+                bars = [(s, d) for a, s, d in segs[uid] if a == kind]
+                if bars:
+                    ax.broken_barh(bars, (row - 0.4, 0.8), facecolors=c, label=label)
+                    label = None
+        ax.set_yticks(range(len(uavs)), uavs)
+        ax.set_xlabel("time (s)")
+        ax.set_title("UAV activity")
+        ax.legend()
+        fig.tight_layout()
+    return fig
+
+
+def plot_station_occupancy(stations: pd.DataFrame) -> Figure:
+    """Occupied pads and queue length over time, one panel per station."""
+    ids = sorted(stations["station_id"].unique())
+    with mpl.rc_context(style.rc_params()):
+        fig = Figure(**style.figure_kwargs())
+        axes = fig.subplots(len(ids), 1, sharex=True, squeeze=False).ravel()
+        for ax, sid in zip(axes, ids, strict=True):
+            g = stations[stations["station_id"] == sid].sort_values("t")
+            ax.step(
+                g["t"],
+                g["occupancy"],
+                where="post",
+                color=_color("station.occupancy", 0),
+                label="occupied",
+            )
+            ax.step(
+                g["t"],
+                g["queue_len"],
+                where="post",
+                color=_color("station.queue", 1),
+                label="queue",
+            )
+            off = g.loc[~g["online"].astype(bool), "t"]
+            if len(off):
+                ax.plot(
+                    off,
+                    np.zeros(len(off)),
+                    "|",
+                    color=_color("station.offline", 2),
+                    label="offline",
+                )
+            ax.set_ylabel(str(sid))
+            ax.legend(loc="upper right")
+        axes[-1].set_xlabel("time (s)")
+        fig.suptitle("Station occupancy and queue")
+        fig.tight_layout()
+    return fig
+
+
+def plot_response_cdf(times: Mapping[str, Sequence[float]]) -> Figure:
+    """Empirical CDF of critical-task response times (release to start), per variant."""
+    with mpl.rc_context(style.rc_params()):
+        fig = Figure(**style.figure_kwargs())
+        ax = fig.subplots()
+        for i, (name, xs) in enumerate(times.items()):
+            x = np.sort(np.asarray(xs, dtype=float))
+            if x.size:
+                ax.step(
+                    x,
+                    np.arange(1, x.size + 1) / x.size,
+                    where="post",
+                    color=_color(f"variant.{name}", i),
+                    label=f"{name} (n={x.size})",
+                )
+        ax.set_xlabel("critical response time (s)")
+        ax.set_ylabel("fraction of critical tasks started")
+        ax.set_ylim(0, 1)
+        ax.set_title("Critical response time CDF")
+        ax.legend()
+        fig.tight_layout()
+    return fig
+
+
+def pareto_front(points: Mapping[str, tuple[float, float]]) -> list[str]:
+    """Names of the points not dominated for (lower x, higher y), sorted by x."""
+    front = [
+        n
+        for n, (x, y) in points.items()
+        if not any((x2 <= x and y2 >= y) and (x2, y2) != (x, y) for x2, y2 in points.values())
+    ]
+    return sorted(front, key=lambda n: points[n][0])
+
+
+def plot_pareto(
+    results: pd.DataFrame,
+    x: str = "energy_per_task_wh",
+    y: str = "pwc",
+    variant_col: str = "variant",
+) -> Figure:
+    """Mean ``y`` (higher is better) against mean ``x`` (lower is better) per variant, with
+    95 % CIs and the Pareto front."""
+    variants = list(dict.fromkeys(results[variant_col]))
+    sx = {v: _ci(results.loc[results[variant_col] == v, x]) for v in variants}
+    sy = {v: _ci(results.loc[results[variant_col] == v, y]) for v in variants}
+    front = pareto_front({v: (sx[v][0], sy[v][0]) for v in variants})
+    with mpl.rc_context(style.rc_params()):
+        fig = Figure(**style.figure_kwargs())
+        ax = fig.subplots()
+        for i, v in enumerate(variants):
+            ax.errorbar(
+                sx[v][0],
+                sy[v][0],
+                xerr=[[sx[v][1]], [sx[v][2]]],
+                yerr=[[sy[v][1]], [sy[v][2]]],
+                fmt="o",
+                color=_color(f"variant.{v}", i),
+                label=v,
+            )
+        ax.plot(
+            [sx[v][0] for v in front],
+            [sy[v][0] for v in front],
+            linestyle="--",
+            label="Pareto front",
+        )
+        ax.set_xlabel(f"{x} (lower is better)")
+        ax.set_ylabel(f"{y} (higher is better)")
+        ax.set_title(f"{y} vs {x}")
+        ax.legend()
+        fig.tight_layout()
+    return fig
+
+
+def plot_scalability(results: pd.DataFrame, x: str, y: str, variant_col: str = "variant") -> Figure:
+    """Mean ``y`` with 95 % CI against a size parameter ``x``, one curve per variant."""
+    with mpl.rc_context(style.rc_params()):
+        fig = Figure(**style.figure_kwargs())
+        ax = fig.subplots()
+        for i, (v, g) in enumerate(results.groupby(variant_col, sort=False)):
+            xs = sorted(g[x].unique())
+            st = [_ci(g.loc[g[x] == xv, y]) for xv in xs]
+            ax.errorbar(
+                xs,
+                [m for m, _, _ in st],
+                yerr=[[lo for _, lo, _ in st], [hi for _, _, hi in st]],
+                marker="o",
+                capsize=3,
+                color=_color(f"variant.{v}", i),
+                label=str(v),
+            )
+        ax.set_xlabel(x)
+        ax.set_ylabel(y)
+        ax.set_title(f"{y} vs {x}")
+        ax.legend()
+        fig.tight_layout()
+    return fig
+
+
+REPORT_KPIS = (
+    "pwc",
+    "energy_per_task_wh",
+    "critical_response_time_s",
+    "deadline_satisfaction_rate",
+)
+
+
+_SEED = re.compile(r"_s(\d+)_")
+
+
+def latest_runs(variant_dir: Path) -> dict[int, Path]:
+    """Seed -> newest run directory. A rerun of an experiment adds runs next to the old
+    ones; run ids start with a UTC timestamp, so the newest sorts last."""
+    out: dict[int, Path] = {}
+    for d in sorted(variant_dir.iterdir()):
+        m = _SEED.search(d.name)
+        if m and (d / "summary.json").is_file():
+            out[int(m.group(1))] = d
+    return out
+
+
+def save_report_figures(exp_dir: Path, out_dir: Path | None = None, seed: int = 1) -> list[Path]:
+    """All report figures for an experiment directory (``results.csv`` and ``runs/``).
+
+    KPI bars, Pareto and the response CDF use every run; SoC traces, the activity Gantt and
+    station occupancy use each variant's run of ``seed``. A sweep with an ``n_uavs`` column
+    also gets scalability curves.
+    """
+    out = out_dir or exp_dir / "figures"
+    out.mkdir(parents=True, exist_ok=True)
+    res = pd.read_csv(exp_dir / "results.csv")
+    figs: dict[str, Figure] = {}
+    for k in REPORT_KPIS:
+        if k in res.columns:
+            figs[f"kpi_{k}.png"] = plot_kpi_bars(res, k)
+    if {"pwc", "energy_per_task_wh"} <= set(res.columns):
+        figs["pareto_pwc_energy.png"] = plot_pareto(res)
+    if "n_uavs" in res.columns:
+        for k in ("wall_s", "latency_p95_s", "pwc"):
+            if k in res.columns:
+                figs[f"scalability_{k}.png"] = plot_scalability(res, "n_uavs", k)
+    times: dict[str, list[float]] = {}
+    for vdir in sorted(p for p in (exp_dir / "runs").glob("*") if p.is_dir()):
+        runs = latest_runs(vdir)
+        for run in runs.values():
+            extra = json.loads((run / "summary.json").read_text()).get("kpi_extras", {})
+            times.setdefault(vdir.name, []).extend(extra.get("critical_response_times_s") or [])
+        r = runs.get(seed)
+        if r is None:
+            continue
+        ticks = pd.read_parquet(r / "ticks.parquet")
+        per_uav = json.loads((r / "summary.json").read_text()).get("per_uav", {})
+        floors = {u: d["reserve_floor_wh"] for u, d in per_uav.items() if "reserve_floor_wh" in d}
+        figs[f"soc_{vdir.name}_s{seed}.png"] = plot_soc_traces(ticks, floors)
+        figs[f"activity_{vdir.name}_s{seed}.png"] = plot_activity_gantt(ticks)
+        if (r / "stations.parquet").is_file():
+            figs[f"stations_{vdir.name}_s{seed}.png"] = plot_station_occupancy(
+                pd.read_parquet(r / "stations.parquet")
+            )
+    if any(times.values()):
+        figs["response_cdf.png"] = plot_response_cdf(times)
+    paths = []
+    for name, fig in figs.items():
+        p = out / name
         fig.savefig(p, bbox_inches="tight")
         paths.append(p)
     return paths

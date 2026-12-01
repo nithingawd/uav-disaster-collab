@@ -259,6 +259,7 @@ class Differ:
             return sch.Delta(kind="full", seq=self.seq, state=state)
         ups: dict[str, list[dict[str, object]]] = {}
         rms: dict[str, list[str]] = {}
+        order: dict[str, list[str]] = {}
         for c, cur in cols.items():
             old = self._prev[c]
             changed = [e for k, e in cur.items() if old.get(k) != e]
@@ -267,9 +268,13 @@ class Differ:
                 ups[c] = changed
             if gone:
                 rms[c] = gone
+            if list(cur) != [k for k in old if k in cur] + [k for k in cur if k not in old]:
+                order[c] = list(cur)  # the client cannot infer this order (appending new keys)
         scalars = {k: v for k, v in doc.items() if self._prev_scalars.get(k) != v}
         self._prev, self._prev_scalars = cols, doc
-        return sch.Delta(kind="delta", seq=self.seq, scalars=scalars, upserts=ups, removes=rms)
+        return sch.Delta(
+            kind="delta", seq=self.seq, scalars=scalars, upserts=ups, removes=rms, order=order
+        )
 
     @staticmethod
     def _key(collection: str, e: dict[str, Any]) -> str:

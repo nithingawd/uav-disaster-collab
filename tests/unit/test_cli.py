@@ -38,3 +38,19 @@ def test_run_command_unknown_algorithm_fails_cleanly(tmp_path):
         app, ["run", "--algorithm", "nope", "--duration", "10", "--out-dir", str(tmp_path)]
     )
     assert res.exit_code == 2 and "unknown allocator" in res.output
+
+
+def test_openapi_command_writes_the_schema(tmp_path):
+    import json
+
+    out = tmp_path / "openapi.json"
+    result = runner.invoke(app, ["openapi", "--out", str(out)])
+    assert result.exit_code == 0, result.output
+    doc = json.loads(out.read_text())
+    assert "/stream" not in doc["paths"] and "/state" in doc["paths"]
+    assert {"Delta", "State", "WorldStatic"} <= set(doc["components"]["schemas"])
+
+
+def test_figures_command_needs_results(tmp_path):
+    result = runner.invoke(app, ["figures", str(tmp_path)])
+    assert result.exit_code == 2
