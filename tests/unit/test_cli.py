@@ -54,3 +54,10 @@ def test_openapi_command_writes_the_schema(tmp_path):
 def test_figures_command_needs_results(tmp_path):
     result = runner.invoke(app, ["figures", str(tmp_path)])
     assert result.exit_code == 2
+
+
+def test_replay_command_rejects_bad_input(tmp_path):
+    res = runner.invoke(app, ["replay", str(tmp_path), "--export", "mp4"])
+    assert res.exit_code == 2 and "no config.yaml" in res.output
+    res = runner.invoke(app, ["replay", str(tmp_path), "--export", "gif"])
+    assert res.exit_code == 2 and "supported: mp4" in res.output

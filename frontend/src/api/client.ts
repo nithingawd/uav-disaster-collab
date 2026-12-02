@@ -18,7 +18,16 @@ export type SimControl = S["SimControl"];
 export type Plan = S["Plan"];
 export type UavPlan = S["UavPlan"];
 
-export const API_URL: string = import.meta.env.VITE_API_URL ?? "http://127.0.0.1:8000";
+/** `?api=` (localhost only) lets `uavsim replay --export` point a built console at its own API. */
+export function apiOverride(search: string): string | null {
+  const v = new URLSearchParams(search).get("api");
+  return v && /^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(v) ? v : null;
+}
+
+export const API_URL: string =
+  (typeof window !== "undefined" ? apiOverride(window.location.search) : null) ??
+  import.meta.env.VITE_API_URL ??
+  "http://127.0.0.1:8000";
 
 // `fetch` is looked up per call, so tests (and polyfills) can replace it after import.
 export const api = createClient<paths>({ baseUrl: API_URL, fetch: (req) => globalThis.fetch(req) });

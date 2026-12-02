@@ -190,6 +190,8 @@ let wanted = false;
 export function handleMessage(d: Delta, nowMs: number): boolean {
   const next = applyDelta(snap.state, snap.seq, d);
   if (next === null) return false;
+  // A run was loaded (replay): its world can differ from the live one.
+  if (snap.state && next.run_id !== snap.state.run_id) void refreshWorld();
   const arrived = snap.submitted.filter((id) => !next.tasks.some((t) => t.id === id));
   setSnapshot({
     state: next,
@@ -200,12 +202,16 @@ export function handleMessage(d: Delta, nowMs: number): boolean {
   return true;
 }
 
+async function refreshWorld(): Promise<void> {
+  const w = await api.GET("/world", { params: { query: { fixture: snap.fixture } } });
+  if (w.data) setSnapshot({ world: w.data as WorldStatic });
+}
+
 export async function connect(fixture: string | null): Promise<void> {
   disconnect();
   wanted = true;
   setSnapshot({ fixture, conn: "connecting", error: null });
-  const w = await api.GET("/world", { params: { query: { fixture } } });
-  if (w.data) setSnapshot({ world: w.data as WorldStatic });
+  await refreshWorld();
   open();
 }
 

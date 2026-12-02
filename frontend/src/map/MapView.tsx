@@ -15,6 +15,7 @@ import {
   useConsole,
 } from "../state/store";
 import { useNow } from "../views/useNow";
+import { notifyRendered } from "../replay/export";
 import { buildLayers, pickedSelection } from "./layers";
 import { useWall } from "../views/useWall";
 
@@ -163,6 +164,7 @@ export function MapView() {
           initialViewState={initialViewState}
           controller
           layers={layers}
+          onAfterRender={notifyRendered}
           getCursor={({ isHovering }) => (armed ? "crosshair" : isHovering ? "pointer" : "grab")}
           onClick={(info) => {
             const [x, y] = info.coordinate ?? [];

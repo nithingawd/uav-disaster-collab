@@ -1,13 +1,16 @@
 // Top bar: mode mark, mission clock, data age (stale marked), coordination, sim controls,
-// alert count, theme; run picker and algorithm switch in research mode only (PRD 21.4 item 8).
+// alert count, theme; replay picker (any non-fixture mode), Export MP4 in replay; algorithm
+// switch in research mode only (PRD 21.4 item 8).
 import { useEffect, useState } from "react";
 import { api, type RunInfo, type State } from "../api/client";
 import { Icon } from "../components/Icon";
 import { dataAgeMs, isStale, setTheme, useConsole } from "../state/store";
 import { control } from "./control";
+import { ExportMp4 } from "./ExportMp4";
 import { clock24, met } from "./format";
 import { useNow } from "./useNow";
 
+const LEAVE_LIVE = "Replaying a saved run ends the live session in this console. Continue?";
 const MODE_LABEL = { live: "LIVE", replay: "REPLAY", fixture: "FIXTURE" } as const;
 
 /** Connection and data age; stale data is always marked with its age (PRD 21.4 item 6). */
@@ -47,7 +50,10 @@ function ResearchControls({ state }: { state: State }) {
           className="group"
           onSubmit={(e) => {
             e.preventDefault();
-            if (runId) control({ action: "load", run_id: runId });
+            // Loading a run replaces the live session: confirm, as for other high-impact actions.
+            if (!runId) return;
+            if (state.mode === "live" && !window.confirm(LEAVE_LIVE)) return;
+            control({ action: "load", run_id: runId });
           }}
         >
           <select
@@ -137,11 +143,13 @@ export function TopBar({ onAlerts }: { onAlerts: () => void }) {
               max={200}
               step={0.5}
               defaultValue={c?.speed}
+              key={c?.speed}
               aria-label="Simulation speed"
               onBlur={(e) => control({ action: "speed", speed: Number(e.target.value) })}
             />
           </label>
-          {(state.research || state.mode === "replay") && <ResearchControls state={state} />}
+          {(state.research || state.mode !== "fixture") && <ResearchControls state={state} />}
+          {state.mode === "replay" && <ExportMp4 />}
         </div>
       )}
       <button

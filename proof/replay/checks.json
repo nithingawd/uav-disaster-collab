@@ -1,0 +1,16 @@
+{
+  "bytes": 3511758,
+  "boxes": [
+    "ftyp",
+    "moov",
+    "mdat"
+  ],
+  "mvhdDurationS": 12,
+  "chromium": {
+    "duration": 12,
+    "width": 1280,
+    "height": 720,
+    "ended": true,
+    "at": 12
+  }
+}

@@ -92,6 +92,8 @@ p {
   border-bottom: var(--z-rule) solid var(--c-rule);
   min-width: 0;
   white-space: nowrap;
+  /* replay adds the run picker and Export MP4: keep every control reachable on narrow laptops */
+  overflow-x: auto;
 }
 .product {
   font-weight: var(--fw-semibold);
@@ -789,6 +791,12 @@ dl.facts dd {
   color: var(--c-ink);
   font-size: var(--fs-md);
   margin-bottom: var(--s-2);
+}
+
+/* --- replay export ------------------------------------------------------------------ */
+.export-progress progress {
+  width: 80px;
+  accent-color: var(--c-ink);
 }
 
 @media (prefers-reduced-motion: reduce) {
