@@ -229,6 +229,7 @@ const TYPES: TaskCreate["type"][] = ["ASSESS", "CONFIRM", "DELIVERY", "SAR", "SU
 /** Add a task (US-01): a map click or typed x/y; priority preset to 5. */
 export function AddTaskForm({ stations }: { stations: string[] }) {
   const armed = useConsole((s) => s.addTaskArmed);
+  const tablet = useConsole((s) => s.device === "tablet");
   const [x, y] = useConsole((s) => s.draftPos);
   const [type, setType] = useState<TaskCreate["type"]>("ASSESS");
   const [priority, setPriority] = useState(5);
@@ -269,7 +270,7 @@ export function AddTaskForm({ stations }: { stations: string[] }) {
             onClick={() => armAddTask(!armed)}
           >
             <Icon name="target" />
-            {armed ? "Click the map" : "Place on map"}
+            {armed ? (tablet ? "Tap the map" : "Click the map") : "Place on map"}
           </button>
           <button type="button" className="btn btn-sm" aria-label="Close new task" onClick={close}>
             <Icon name="close" />

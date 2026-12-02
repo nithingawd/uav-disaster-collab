@@ -11,7 +11,7 @@ import {
   type WorldStatic,
 } from "../api/client";
 import { applyDelta } from "./delta";
-import type { ThemeName } from "../design/theme";
+import type { Device, ThemeName } from "../design/theme";
 
 /** Data older than this is marked stale (PRD 21.4 item 6). Stream default is 5 Hz. */
 export const STALE_AFTER_MS = 3000;
@@ -55,6 +55,8 @@ export interface ConsoleSnapshot {
   pending: ActionResult[];
   error: string | null;
   theme: ThemeName;
+  /** Device class (PRD 21.3): picks the laptop or the field-tablet layout. */
+  device: Device;
   tab: Tab;
   /** Latest `GET /plan` (live and replay; fixtures have none). */
   plan: Plan | null;
@@ -79,6 +81,7 @@ const initial: ConsoleSnapshot = {
   pending: [],
   error: null,
   theme: "dark",
+  device: "laptop",
   tab: "fleet",
   plan: null,
   submitted: [],

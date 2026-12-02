@@ -618,6 +618,9 @@ dl.facts dd {
   fill: var(--c-ink);
   font-weight: var(--fw-semibold);
 }
+.timeline .hit {
+  fill: transparent;
+}
 .timeline .gridline {
   stroke: var(--c-rule);
 }
@@ -789,6 +792,230 @@ dl.facts dd {
   color: var(--c-ink);
   font-size: var(--fs-md);
   margin-bottom: var(--s-2);
+}
+
+/* --- field tablet (PRD 21.3, 8B.9 adapt) --------------------------------------------
+   1024x768 touch, outdoor glare, both orientations. theme.ts has already lifted the type
+   scale and set every hit size (--z-hit, --z-row) to 44 px. The layout is its own: the map
+   runs full width, alerts are a persistent strip under the top bar, the operations views
+   sit in a snap-point sheet under the map, and the selection (course card, new task)
+   opens as a drawer beside the map (landscape) or a sheet over the views (portrait). */
+/* The sheet row grows up to --sheet (its snap point) but never below the map's minimum:
+   the map always keeps --z-map-min and the alert strip its full height. */
+:root[data-device="tablet"] .console {
+  --sheet: 42vh;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows:
+    auto auto auto minmax(var(--z-map-min), 1fr) minmax(0, var(--sheet))
+    var(--z-timestrip);
+  grid-template-areas: "top top" "alerts alerts" "actions actions" "map ctx" "sheet ctx" "strip strip";
+}
+:root[data-device="tablet"] .console:has(.sheet[data-snap="peek"]) {
+  --sheet: calc(var(--z-hit) + 2 * var(--s-3) + var(--z-rule));
+}
+:root[data-device="tablet"] .console:has(.sheet[data-snap="full"]) {
+  --sheet: 100vh;
+}
+:root[data-device="tablet"] .topbar {
+  flex-wrap: wrap;
+  row-gap: 0;
+  min-height: var(--z-topbar);
+  padding: var(--s-2) var(--s-5);
+}
+/* status on the first line, the controls on the second */
+:root[data-device="tablet"] .topbar .spacer {
+  flex-basis: 100%;
+}
+:root[data-device="tablet"] .mode-mark {
+  height: auto;
+  padding: var(--s-2) var(--s-4);
+}
+:root[data-device="tablet"] .map-area {
+  border-right: 0;
+  overflow: hidden;
+}
+:root[data-device="tablet"] .actions-strip {
+  grid-area: actions;
+}
+
+/* alerts: one persistent strip, cards side by side; more scroll sideways */
+:root[data-device="tablet"] .alerts {
+  grid-area: alerts;
+  max-height: none;
+  min-height: min-content;
+  overflow: auto hidden;
+  background: var(--c-surface);
+  overscroll-behavior-x: contain;
+}
+:root[data-device="tablet"] .alerts ul {
+  display: flex;
+  gap: var(--s-4);
+  padding: var(--s-3) var(--s-4);
+}
+:root[data-device="tablet"] .alert {
+  flex: 1 0 var(--z-alert-card);
+  max-width: 100%;
+  margin: 0;
+  align-items: center;
+}
+:root[data-device="tablet"] .alert .icon {
+  width: 22px;
+  height: 22px;
+}
+:root[data-device="tablet"] .alert .actions {
+  gap: var(--s-3);
+}
+
+/* selection drawer: beside the map in landscape */
+:root[data-device="tablet"] .ctx {
+  grid-area: ctx;
+  width: var(--z-drawer);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: auto;
+  background: var(--c-surface);
+  border-left: var(--z-rule) solid var(--c-rule-strong);
+}
+:root[data-device="tablet"] .ctx:empty {
+  display: none;
+}
+:root[data-device="tablet"] .ctx .add-task {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+:root[data-device="tablet"] .ctx .add-task .wide {
+  grid-column: 1 / -1;
+}
+:root[data-device="tablet"] .course-facts {
+  flex-wrap: wrap;
+  gap: var(--s-2) var(--s-6);
+}
+
+/* operations sheet: snap points peek (tabs only), half and full; the grip sits at the end
+   of the tab row so the sheet spends no height on it */
+:root[data-device="tablet"] .sheet {
+  grid-area: sheet;
+  position: relative;
+  border-top: var(--z-rule) solid var(--c-rule-strong);
+}
+.sheet-grip {
+  position: absolute;
+  top: var(--s-3);
+  right: var(--s-3);
+  z-index: 2;
+  width: calc(1.5 * var(--z-hit));
+  height: var(--z-hit);
+  color: var(--c-ink-2);
+  background: transparent;
+  border: var(--z-rule) solid var(--c-rule-strong);
+  border-radius: var(--z-radius);
+  cursor: ns-resize;
+  touch-action: none;
+}
+:root[data-device="tablet"] .sheet .tabs {
+  gap: var(--s-3);
+  padding: var(--s-3) calc(1.5 * var(--z-hit) + 2 * var(--s-3)) var(--s-3) var(--s-3);
+}
+:root[data-device="tablet"] .tabs button {
+  min-height: var(--z-hit);
+  font-size: var(--fs-md);
+  border: var(--z-rule) solid var(--c-rule-strong);
+  border-radius: var(--z-radius);
+}
+:root[data-device="tablet"] .tabs button[aria-selected="true"] {
+  background: var(--c-surface-selected);
+  border-color: var(--c-ink);
+}
+
+/* touch targets: 44 px everywhere (PRD 21.4 item 10) */
+:root[data-device="tablet"] .btn,
+:root[data-device="tablet"] .btn-sm {
+  min-height: var(--z-hit);
+  min-width: var(--z-hit);
+  padding: 0 var(--s-5);
+  font-size: var(--fs-base);
+}
+:root[data-device="tablet"] .icon {
+  width: 20px;
+  height: 20px;
+}
+:root[data-device="tablet"] input,
+:root[data-device="tablet"] select {
+  min-width: var(--z-hit);
+}
+:root[data-device="tablet"] input[type="checkbox"] {
+  width: var(--z-hit);
+  height: var(--z-hit);
+  margin: 0;
+}
+:root[data-device="tablet"] .rowbtn {
+  min-height: var(--z-hit);
+  min-width: var(--z-hit);
+  text-align: left;
+}
+:root[data-device="tablet"] table.grid {
+  font-size: var(--fs-base);
+}
+:root[data-device="tablet"] .layers-menu {
+  min-width: 240px;
+  gap: 0;
+}
+:root[data-device="tablet"] .layers-menu label,
+:root[data-device="tablet"] .log li {
+  min-height: var(--z-hit);
+}
+:root[data-device="tablet"] .soc {
+  grid-template-columns: 44px 64px;
+}
+:root[data-device="tablet"] .soc-bar {
+  height: 8px;
+}
+:root[data-device="tablet"] .timestrip input[type="range"] {
+  inset: auto 0 0 0;
+  height: var(--z-hit);
+  appearance: none;
+  background: transparent;
+}
+/* scrubber thumb: a 44 px touch area drawn as the strip's "now" bar */
+:root[data-device="tablet"] .timestrip input[type="range"]::-webkit-slider-thumb {
+  appearance: none;
+  width: var(--z-hit);
+  height: var(--z-hit);
+  background: var(--c-ink);
+  background-clip: content-box;
+  border: 0 solid transparent;
+  border-inline-width: calc(var(--z-hit) / 2 - var(--s-2));
+}
+:root[data-device="tablet"] .timestrip input[type="range"]::-moz-range-thumb {
+  width: var(--s-4);
+  height: var(--z-hit);
+  background: var(--c-ink);
+  border: calc(var(--z-hit) / 2 - var(--s-2)) solid transparent;
+  border-block-width: 0;
+  background-clip: content-box;
+}
+
+/* portrait: map on top, the operations panel stacked below it */
+@media (orientation: portrait) {
+  :root[data-device="tablet"] .console {
+    --sheet: 46vh;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "top" "alerts" "actions" "map" "sheet" "strip";
+  }
+  /* the selection opens as a sheet over the views; the views return when it closes */
+  :root[data-device="tablet"] .ctx {
+    grid-area: sheet;
+    z-index: 3;
+    width: auto;
+    border-left: 0;
+    border-top: var(--z-rule) solid var(--c-rule-strong);
+  }
+  :root[data-device="tablet"] .console:has(.ctx:not(:empty)):has(.sheet[data-snap="peek"]) {
+    --sheet: 46vh;
+  }
+  :root[data-device="tablet"] .ctx .add-task {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

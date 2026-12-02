@@ -1,17 +1,26 @@
 // Energy view: fleet energy budget and a per-station timeline of reservations (time against
 // station), the selected UAV's bookings in the course ink, offline stations hatched.
 import { scaleLinear } from "d3-scale";
+import { useState } from "react";
 import type { State } from "../api/client";
 import { select, useConsole } from "../state/store";
 import { fmt, met } from "./format";
 
-const W = 456;
-const ROW = 30;
-const LABEL = 92;
+// Chart geometry per device class: the tablet draws at its measured width (no scaling of
+// the type) with touch-height rows and room for the larger station labels.
+const GEOM = {
+  laptop: { row: 30, label: 92, l1: 12, l2: 24, bar: 17 },
+  tablet: { row: 48, label: 136, l1: 18, l2: 37, bar: 28 },
+} as const;
+const W_LAPTOP = 456;
 const HORIZON_S = 45 * 60;
 
 export function EnergyView({ state }: { state: State }) {
   const sel = useConsole((s) => s.selection);
+  const device = useConsole((s) => s.device);
+  const { row: ROW, label: LABEL, l1, l2, bar } = GEOM[device];
+  const [measured, setMeasured] = useState(W_LAPTOP);
+  const W = device === "tablet" ? measured : W_LAPTOP;
   const t0 = state.clock.t;
   const x = scaleLinear()
     .domain([t0, t0 + HORIZON_S])
@@ -50,7 +59,13 @@ export function EnergyView({ state }: { state: State }) {
         <h2>Stations, next 45 min</h2>
         <span className="muted">bars: charge and swap bookings</span>
       </div>
-      <div className="timeline">
+      <div
+        className="timeline"
+        ref={(el) => {
+          if (el && el.clientWidth > 0 && Math.abs(el.clientWidth - measured) > 4)
+            setMeasured(el.clientWidth);
+        }}
+      >
         <svg
           viewBox={`0 0 ${W} ${h}`}
           role="img"
@@ -86,11 +101,13 @@ export function EnergyView({ state }: { state: State }) {
                 onClick={() => select({ kind: "station", id: s.id })}
                 style={{ cursor: "pointer" }}
               >
-                <text className="row-label name" x={0} y={y + 12}>
+                {/* the whole row is the tap target, not just its ink */}
+                <rect className="hit" x={0} y={y} width={W} height={ROW} />
+                <text className="row-label name" x={0} y={y + l1}>
                   {s.id}
                   {s.mobile ? " (mobile)" : ""}
                 </text>
-                <text className="row-label" x={0} y={y + 24}>
+                <text className="row-label" x={0} y={y + l2}>
                   {s.online ? `${s.occupancy}/${s.slots} · queue ${s.queue.length}` : "offline"}
                 </text>
                 {!s.online && (
@@ -120,7 +137,7 @@ export function EnergyView({ state }: { state: State }) {
                         </title>
                       </rect>
                       {x1 - x0 > 46 && (
-                        <text className="resv-label" x={x0 + 3} y={y + 17}>
+                        <text className="resv-label" x={x0 + 3} y={y + bar}>
                           {r.uav_id}
                         </text>
                       )}

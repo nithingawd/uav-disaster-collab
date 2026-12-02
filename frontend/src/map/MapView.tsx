@@ -1,8 +1,8 @@
 // The map: deck.gl in local metres (x east, y north), drawn in the ink language. The map owns
 // the field; only its own tools, the legend and the stale banner sit on it.
 import { OrthographicView } from "@deck.gl/core";
-import DeckGL from "@deck.gl/react";
-import { useMemo, useState } from "react";
+import DeckGL, { type DeckGLRef } from "@deck.gl/react";
+import { useMemo, useRef, useState } from "react";
 import { Icon } from "../components/Icon";
 import {
   LAYERS,
@@ -119,6 +119,8 @@ export function MapView() {
   const now = useNow(1000);
   const stale = !!snap.state && isStale(snap, now);
   const { state, world, layers: on, selection: sel, theme, plan, addTaskArmed: armed } = snap;
+  const deck = useRef<DeckGLRef>(null);
+  const down = useRef<[number, number]>([0, 0]);
   const layers = useMemo(
     () => buildLayers({ state, world, on, sel, theme, plan, stale }),
     [state, world, on, sel, theme, plan, stale],
@@ -139,25 +141,39 @@ export function MapView() {
           title="Add a task at a map position"
         >
           <Icon name="plus" />
-          {armed ? "Click the map to place the task" : "Add task"}
+          {armed
+            ? `${snap.device === "tablet" ? "Tap" : "Click"} the map to place the task`
+            : "Add task"}
         </button>
         <LayersMenu />
       </div>
       <StaleBanner />
-      <div className="map-canvas" role="application" aria-label="Map canvas">
+      {/* Add-task placement uses the DOM click, not deck.gl's tap recogniser: on touch
+          screens the recogniser drops the first tap on the canvas, the DOM click does not. */}
+      <div
+        className="map-canvas"
+        role="application"
+        aria-label="Map canvas"
+        onPointerDown={(e) => (down.current = [e.clientX, e.clientY])}
+        onClick={(e) => {
+          const [dx, dy] = down.current;
+          if (!armed || Math.hypot(e.clientX - dx, e.clientY - dy) > 6) return; // a pan
+          const r = e.currentTarget.getBoundingClientRect();
+          const p = deck.current?.deck
+            ?.getViewports()[0]
+            ?.unproject([e.clientX - r.left, e.clientY - r.top]);
+          if (p) placeTask(p[0]!, p[1]!);
+        }}
+      >
         <DeckGL
+          ref={deck}
           views={VIEW}
           initialViewState={initialViewState}
           controller
           layers={layers}
           getCursor={({ isHovering }) => (armed ? "crosshair" : isHovering ? "pointer" : "grab")}
           onClick={(info) => {
-            const [x, y] = info.coordinate ?? [];
-            if (armed && x !== undefined && y !== undefined) {
-              placeTask(x, y);
-              return;
-            }
-            if (info.layer) select(pickedSelection(info.layer.id, info.object));
+            if (!armed && info.layer) select(pickedSelection(info.layer.id, info.object));
           }}
         />
       </div>
