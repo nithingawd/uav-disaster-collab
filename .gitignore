@@ -28,3 +28,5 @@ frontend/playwright-report/
 .env
 .impeccable/mocks/
 .impeccable/reference/
+.claude/worktrees/
+frontend/node_modules
