@@ -18,6 +18,7 @@ vi.mock("mp4-muxer", () => ({
   },
 }));
 
+import { apiOverride } from "../../src/api/client";
 import { exportFilename, frameTimes, openSink } from "../../src/replay/export";
 
 describe("frameTimes", () => {
@@ -30,6 +31,16 @@ describe("frameTimes", () => {
   });
   it("always has at least two frames", () => {
     expect(frameTimes(100, 0, 15)).toEqual([0, 100]);
+  });
+});
+
+describe("apiOverride", () => {
+  it("accepts only a localhost API (uavsim replay --export)", () => {
+    expect(apiOverride("?api=http://127.0.0.1:8123")).toBe("http://127.0.0.1:8123");
+    expect(apiOverride("?api=http://localhost:9")).toBe("http://localhost:9");
+    expect(apiOverride("?api=http://evil.example:80")).toBeNull();
+    expect(apiOverride("?api=http://127.0.0.1:8123@evil.example")).toBeNull();
+    expect(apiOverride("")).toBeNull();
   });
 });
 
