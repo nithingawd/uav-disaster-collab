@@ -797,3 +797,219 @@ dl.facts dd {
     animation: none !important;
   }
 }
+
+/* --- wall display ------------------------------------------------------------------- */
+/* Command-centre wall (>= size.wall.min-width), read from 2–4 m (PRODUCT.md). The laptop
+   tokens are re-pointed at their wall variants on .console (inline :root values cannot be
+   overridden), so every component scales; the shell gains an at-risk band on top (alerts,
+   critical coverage) and a fleet strip below the map. Operator controls stay, secondary. */
+@media (min-width: 2560px) {
+  .console {
+    --fs-xs: var(--fs-wall-xs);
+    --fs-sm: var(--fs-wall-sm);
+    --fs-base: var(--fs-wall-base);
+    --fs-md: var(--fs-wall-md);
+    --fs-lg: var(--fs-wall-lg);
+    --fs-xl: var(--fs-wall-xl);
+    --fs-control: var(--fs-wall-control);
+    --z-topbar: var(--zw-topbar);
+    --z-timestrip: var(--zw-timestrip);
+    --z-side: var(--zw-side);
+    --z-row: var(--zw-row);
+    --z-hit: var(--zw-hit);
+    font-size: var(--fs-base);
+    grid-template-rows: var(--z-topbar) auto minmax(0, 1fr) auto var(--z-timestrip);
+    grid-template-areas: "top top" "band band" "map side" "fleet fleet" "strip strip";
+  }
+  .console .icon {
+    width: var(--zw-icon);
+    height: var(--zw-icon);
+  }
+  .console .btn-sm {
+    min-height: var(--zw-hit-sm);
+  }
+  .console .mode-mark {
+    height: var(--zw-mark);
+  }
+  .console .tabs button {
+    min-height: var(--z-hit);
+  }
+  .console .soc {
+    grid-template-columns: 2.6em 4em;
+  }
+  .console .legend svg {
+    width: 2.4em;
+    height: 0.8em;
+  }
+
+  /* at-risk band: alerts over the map, coverage over the side column */
+  .wall-band {
+    grid-area: band;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    max-height: var(--zw-band-max);
+    min-height: 0;
+    background: var(--c-surface);
+    border-bottom: var(--z-focus) solid var(--c-rule-strong);
+  }
+  .wall-band .alerts {
+    max-height: none;
+    border-bottom: 0;
+    padding: var(--s-3) var(--s-4);
+  }
+  .wall-band .alerts ul {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(calc(var(--z-side) * 1.3), 1fr));
+  }
+  .wall-band .alert {
+    margin: var(--s-2);
+    padding: var(--s-4) var(--s-5);
+    border-width: var(--z-focus);
+  }
+  .wall-band .alert h3 {
+    font-size: var(--fs-wall-band);
+    line-height: var(--lh-tight);
+  }
+  .wall-band .alert .icon {
+    width: var(--fs-wall-band);
+    height: var(--fs-wall-band);
+  }
+  .wall-band .alerts-empty {
+    font-size: var(--fs-wall-band);
+    padding: var(--s-5);
+  }
+  .coverage {
+    display: grid;
+    grid-template-columns: repeat(2, var(--z-side));
+    align-content: start;
+    gap: var(--s-4) var(--s-7);
+    padding: var(--s-5);
+    overflow: auto;
+    border-left: var(--z-rule) solid var(--c-rule-strong);
+  }
+  .coverage > div {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: baseline;
+    column-gap: var(--s-5);
+    font-size: var(--fs-md);
+    font-weight: var(--fw-semibold);
+  }
+  .coverage b {
+    font-size: var(--fs-wall-soc);
+    font-weight: var(--fw-bold);
+    line-height: 1;
+  }
+  .coverage [data-level="danger"] b {
+    color: var(--c-danger);
+  }
+  .coverage [data-level="caution"] b {
+    color: var(--c-caution);
+  }
+  .coverage .ids {
+    grid-column: 2;
+    font-weight: var(--fw-regular);
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s-1) var(--s-4);
+    font-size: var(--fs-sm);
+    color: var(--c-ink-2);
+  }
+
+  /* fleet strip: every UAV, lowest SoC first; number first, reserve tick on the bar */
+  .wall-fleet {
+    grid-area: fleet;
+    padding: var(--s-4) var(--s-5);
+    background: var(--c-surface-raised);
+    border-top: var(--z-focus) solid var(--c-rule-strong);
+  }
+  .wall-fleet ol {
+    display: grid;
+    grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+    gap: var(--s-3);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .wall-fleet button {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: baseline;
+    gap: var(--s-1) var(--s-3);
+    width: 100%;
+    padding: var(--s-3) var(--s-4) var(--s-4);
+    font: inherit;
+    color: var(--c-ink);
+    text-align: left;
+    background: var(--c-surface);
+    border: var(--z-rule) solid var(--c-rule);
+    border-radius: var(--z-radius);
+    cursor: pointer;
+  }
+  .wall-fleet button:hover {
+    border-color: var(--c-ink-3);
+  }
+  .wall-fleet [aria-current="true"] button {
+    background: var(--c-surface-selected);
+    border-color: var(--c-ink);
+  }
+  .wall-fleet .id,
+  .wall-fleet .soc-num {
+    white-space: nowrap;
+  }
+  .wall-fleet .soc-num {
+    grid-column: 1 / -1;
+  }
+  .wall-fleet .id {
+    font-weight: var(--fw-bold);
+    line-height: var(--lh-tight);
+  }
+  .wall-fleet .mode,
+  .wall-fleet .reserve {
+    font-size: var(--fs-xs);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .wall-fleet .mode {
+    color: var(--c-ink-2);
+    text-align: right;
+  }
+  .wall-fleet .soc-num {
+    font-size: var(--fs-wall-soc);
+    font-weight: var(--fw-bold);
+    line-height: 1;
+  }
+  .wall-fleet .reserve {
+    color: var(--c-ink-3);
+    text-align: right;
+  }
+  .wall-fleet .reserve .icon {
+    width: 1em;
+    height: 1em;
+    margin-right: var(--s-2);
+    vertical-align: -0.15em;
+  }
+  .wall-fleet .soc-bar {
+    align-self: center;
+    height: var(--zw-soc-bar);
+  }
+  .wall-fleet [data-level="caution"] button {
+    border-color: var(--c-caution);
+    border-width: var(--z-focus);
+  }
+  .wall-fleet [data-level="caution"] .reserve,
+  .wall-fleet [data-level="caution"] .soc-num {
+    color: var(--c-caution);
+  }
+  .wall-fleet [data-level="caution"] .soc-bar i {
+    background: var(--c-caution);
+  }
+  .wall-fleet [data-level="danger"] .mode {
+    color: var(--c-danger);
+    font-weight: var(--fw-bold);
+  }
+  .wall-fleet [data-level="danger"] .soc-num {
+    color: var(--c-ink-3);
+  }
+}

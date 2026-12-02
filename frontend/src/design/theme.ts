@@ -8,12 +8,18 @@ export type RGBA = [number, number, number, number];
 
 export const THEMES = Object.keys(tokens.theme) as ThemeName[];
 export const MAP = tokens.size.map;
+/** Wall display: the viewport width it starts at, and its map sizes at that width. */
+export const WALL_MIN_PX = parseInt(tokens.size.wall["min-width"]);
 
-/** The theme for a first visit: the operator's OS preference, dark when unknown. */
-export function preferredTheme(): ThemeName {
-  const light =
-    typeof window !== "undefined" && window.matchMedia?.("(prefers-color-scheme: light)").matches;
-  return light ? "light" : "dark";
+/** Map pixel sizes: the laptop set, or the wall set scaled from its WALL_MIN_PX reference. */
+export function mapSizes(wallScale: number): typeof MAP {
+  if (!wallScale) return MAP;
+  const k = (v: number) => v * wallScale;
+  const entries = Object.entries(tokens.size.wall.map).map(([key, v]) => [
+    key,
+    key === "pattern-scale" ? v : Array.isArray(v) ? v.map(k) : k(v as number),
+  ]);
+  return Object.fromEntries(entries) as typeof MAP;
 }
 
 /** Write every token as a CSS variable on `root` and mark the theme. */
@@ -26,6 +32,8 @@ export function applyTheme(name: ThemeName, root: HTMLElement = document.documen
   for (const [k, v] of Object.entries(tokens.font.weight)) vars[`--fw-${k}`] = String(v);
   for (const [k, v] of Object.entries(tokens.font.leading)) vars[`--lh-${k}`] = String(v);
   for (const [k, v] of Object.entries(tokens.size)) if (typeof v === "string") vars[`--z-${k}`] = v;
+  for (const [k, v] of Object.entries(tokens.size.wall))
+    if (typeof v === "string" && !k.startsWith("$")) vars[`--zw-${k}`] = v;
   for (const [k, v] of Object.entries(tokens.motion)) vars[`--m-${k}`] = v;
   vars["--font-ui"] = tokens.font.family.ui;
   for (const [k, v] of Object.entries(vars)) root.style.setProperty(k, v);
