@@ -15,6 +15,8 @@ import {
 } from "./state/store";
 import { TimeStrip } from "./views/TimeStrip";
 import { TopBar } from "./views/TopBar";
+import { useWall } from "./views/useWall";
+import { CoverageSummary, WallFleetStrip } from "./views/wall";
 import { ActionsStrip, AddTaskForm, AlertsPanel, CourseCard, TabbedViews } from "./views/side";
 
 /** `?fixture=<name>` streams a canned design state (PRD 8A.6). */
@@ -37,6 +39,8 @@ export function App({ autoConnect = true }: { autoConnect?: boolean }) {
   const state = useConsole((s) => s.state);
   const theme = useConsole((s) => s.theme);
   const alertsRef = useRef<HTMLElement>(null);
+  // Wall display: alerts and coverage move to a band across the top, the fleet to a strip.
+  const wall = useWall() > 0;
   useEffect(() => setSnapshot({ theme: initialTheme() }), []);
   useEffect(() => applyTheme(theme), [theme]);
   useEffect(() => {
@@ -58,13 +62,19 @@ export function App({ autoConnect = true }: { autoConnect?: boolean }) {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
   return (
-    <main className="console" data-testid="console-root">
+    <main className="console" data-testid="console-root" data-wall={wall}>
       <TopBar onAlerts={() => alertsRef.current?.focus()} />
+      {wall && state && (
+        <div className="wall-band" data-testid="wall-band">
+          <AlertsPanel state={state} ref={alertsRef} />
+          <CoverageSummary state={state} />
+        </div>
+      )}
       <MapView />
       <aside className="side" aria-label="Operations">
         {state ? (
           <>
-            <AlertsPanel state={state} ref={alertsRef} />
+            {!wall && <AlertsPanel state={state} ref={alertsRef} />}
             <ActionsStrip />
             <AddTaskForm stations={state.stations.map((s) => s.id)} />
             <CourseCard state={state} />
@@ -80,6 +90,7 @@ export function App({ autoConnect = true }: { autoConnect?: boolean }) {
           </div>
         )}
       </aside>
+      {wall && state && <WallFleetStrip uavs={state.uavs} />}
       {state && <TimeStrip state={state} />}
     </main>
   );

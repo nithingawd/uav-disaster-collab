@@ -38,7 +38,7 @@ function Soc({ u }: { u: Uav }) {
   );
 }
 
-const MODE = (u: Uav) =>
+export const MODE = (u: Uav) =>
   !u.alive ? "FAILED" : u.grounded ? "GROUNDED" : u.rtb ? "RETURN" : u.mode;
 
 export function FleetView({ uavs }: { uavs: Uav[] }) {

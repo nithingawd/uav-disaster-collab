@@ -5,7 +5,7 @@ import type { Layer } from "@deck.gl/core";
 import { FillStyleExtension, PathStyleExtension } from "@deck.gl/extensions";
 import { IconLayer, PathLayer, PolygonLayer, ScatterplotLayer, TextLayer } from "@deck.gl/layers";
 import type { Plan, State, Task, Uav, WorldStatic } from "../api/client";
-import { MAP, ink, type InkName, type ThemeName } from "../design/theme";
+import { ink, mapSizes, type InkName, type ThemeName } from "../design/theme";
 import type { EntityKind, LayerId, Selection } from "../state/store";
 import { classShape, getAtlas, type PatternName } from "./atlas";
 import { courseControls } from "./course";
@@ -13,7 +13,7 @@ import { courseControls } from "./course";
 type XY = [number, number];
 const xy = (p: { x: number; y: number }): XY => [p.x, p.y];
 const FONT = "Barlow Semi Condensed, sans-serif";
-const OPEN = new Set(["PENDING", "ASSIGNED", "IN_PROGRESS"]);
+export const OPEN = new Set(["PENDING", "ASSIGNED", "IN_PROGRESS"]);
 const DASH = new PathStyleExtension({ dash: true });
 const PATTERN = new FillStyleExtension({ pattern: true });
 
@@ -44,9 +44,13 @@ export interface LayerInput {
   plan: Plan | null;
   /** Data is stale: positions are drawn faded (PRD 21.4 item 6). */
   stale: boolean;
+  /** Wall display scale (useWall): 0 = laptop map sizes. */
+  wall?: number;
 }
 
-export function buildLayers({ state, world, on, sel, theme, plan, stale }: LayerInput): Layer[] {
+export function buildLayers(input: LayerInput): Layer[] {
+  const { state, world, on, sel, theme, plan, stale, wall = 0 } = input;
+  const MAP = mapSizes(wall);
   const c = (k: InkName, a = 1) => ink(theme, k, a);
   const atlas = getAtlas();
   const pattern = (name: PatternName) =>
@@ -230,7 +234,7 @@ export function buildLayers({ state, world, on, sel, theme, plan, stale }: Layer
         pickable: true,
         highlightedObjectIndex: selectedIndex(open, "task", sel),
         highlightColor: c("ink", 0.4),
-        updateTriggers: { getLineColor: theme, getFillColor: theme },
+        updateTriggers: { getLineColor: theme, getFillColor: theme, getRadius: wall },
       }),
       new TextLayer({
         id: "task-labels",
@@ -365,7 +369,7 @@ export function buildLayers({ state, world, on, sel, theme, plan, stale }: Layer
         pickable: true,
         highlightedObjectIndex: selectedIndex(state.uavs, "uav", sel),
         highlightColor: c("course", 0.5),
-        updateTriggers: { getColor: [theme, selUav?.id, stale], getSize: selUav?.id },
+        updateTriggers: { getColor: [theme, selUav?.id, stale], getSize: [selUav?.id, wall] },
       }),
       new TextLayer({
         id: "uav-labels",

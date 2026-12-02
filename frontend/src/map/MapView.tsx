@@ -16,6 +16,7 @@ import {
 } from "../state/store";
 import { useNow } from "../views/useNow";
 import { buildLayers, pickedSelection } from "./layers";
+import { useWall } from "../views/useWall";
 
 const VIEW = new OrthographicView({ id: "map", flipY: false });
 
@@ -119,17 +120,29 @@ export function MapView() {
   const now = useNow(1000);
   const stale = !!snap.state && isStale(snap, now);
   const { state, world, layers: on, selection: sel, theme, plan, addTaskArmed: armed } = snap;
+  const wall = useWall();
   const layers = useMemo(
-    () => buildLayers({ state, world, on, sel, theme, plan, stale }),
-    [state, world, on, sel, theme, plan, stale],
+    () => buildLayers({ state, world, on, sel, theme, plan, stale, wall }),
+    [state, world, on, sel, theme, plan, stale, wall],
   );
   const [sx, sy] = world?.size_m ?? [10000, 10000];
+  // On the wall the world fills the map area (the map is the dominant element there).
+  const [fit, setFit] = useState(0);
   const initialViewState = {
     target: [sx / 2, sy / 2, 0] as [number, number, number],
-    zoom: Math.log2(700 / Math.max(sx, sy)),
+    zoom: Math.log2((wall && fit ? fit : 700) / Math.max(sx, sy)),
   };
   return (
-    <section className="map-area" data-testid="map" aria-label="Map" data-armed={armed}>
+    <section
+      className="map-area"
+      data-testid="map"
+      aria-label="Map"
+      data-armed={armed}
+      ref={(el) => {
+        const f = el ? 0.94 * Math.min(el.clientWidth, el.clientHeight) : 0;
+        if (wall && Math.abs(f - fit) > 8) setFit(f);
+      }}
+    >
       <div className="map-tools">
         <button
           type="button"
