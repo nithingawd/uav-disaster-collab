@@ -22,22 +22,38 @@ export function mapSizes(wallScale: number): typeof MAP {
   return Object.fromEntries(entries) as typeof MAP;
 }
 
-/** Write every token as a CSS variable on `root` and mark the theme. */
-export function applyTheme(name: ThemeName, root: HTMLElement = document.documentElement): void {
+/** Device classes (PRD 21.3). The wall display adapts later; the laptop is the anchor. */
+export type Device = "laptop" | "tablet";
+
+/** Field tablet: a touch screen 768-1279 px wide, in either orientation. */
+export const TABLET_QUERY = "(pointer: coarse) and (min-width: 768px) and (max-width: 1279px)";
+
+/** Write every token as a CSS variable on `root` and mark the theme and device class. */
+export function applyTheme(
+  name: ThemeName,
+  root: HTMLElement = document.documentElement,
+  device: Device = "laptop",
+): void {
   const vars: Record<string, string> = {};
+  const over = device === "tablet" ? tokens.device.tablet : null;
   for (const [k, v] of Object.entries(tokens.theme[name])) vars[`--c-${k}`] = v;
   for (const [k, v] of Object.entries(tokens.space)) vars[`--s-${k}`] = v;
-  for (const [k, v] of Object.entries(tokens.font.size))
+  for (const [k, v] of Object.entries({ ...tokens.font.size, ...over?.font.size }))
     if (typeof v === "string") vars[`--fs-${k}`] = v;
   for (const [k, v] of Object.entries(tokens.font.weight)) vars[`--fw-${k}`] = String(v);
   for (const [k, v] of Object.entries(tokens.font.leading)) vars[`--lh-${k}`] = String(v);
-  for (const [k, v] of Object.entries(tokens.size)) if (typeof v === "string") vars[`--z-${k}`] = v;
+  for (const [k, v] of Object.entries({ ...tokens.size, ...over?.size }))
+    if (typeof v === "string") vars[`--z-${k}`] = v;
   for (const [k, v] of Object.entries(tokens.size.wall))
     if (typeof v === "string" && !k.startsWith("$")) vars[`--zw-${k}`] = v;
   for (const [k, v] of Object.entries(tokens.motion)) vars[`--m-${k}`] = v;
   vars["--font-ui"] = tokens.font.family.ui;
   for (const [k, v] of Object.entries(vars)) root.style.setProperty(k, v);
+  // tablet-only sizes (drawer, alert card) must not linger after a switch back to laptop
+  for (const k of Object.keys(tokens.device.tablet.size))
+    if (!(`--z-${k}` in vars)) root.style.removeProperty(`--z-${k}`);
   root.dataset.theme = name;
+  root.dataset.device = device;
   root.style.colorScheme = name;
 }
 

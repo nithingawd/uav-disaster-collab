@@ -15,6 +15,7 @@ import {
 } from "./state/store";
 import { TimeStrip } from "./views/TimeStrip";
 import { TopBar } from "./views/TopBar";
+import { OperationsSheet, useDeviceClass } from "./views/tablet";
 import { useWall } from "./views/useWall";
 import { CoverageSummary, WallFleetStrip } from "./views/wall";
 import { ActionsStrip, AddTaskForm, AlertsPanel, CourseCard, TabbedViews } from "./views/side";
@@ -38,11 +39,13 @@ function usePlanPolling(): void {
 export function App({ autoConnect = true }: { autoConnect?: boolean }) {
   const state = useConsole((s) => s.state);
   const theme = useConsole((s) => s.theme);
+  const device = useConsole((s) => s.device);
   const alertsRef = useRef<HTMLElement>(null);
   // Wall display: alerts and coverage move to a band across the top, the fleet to a strip.
   const wall = useWall() > 0;
   useEffect(() => setSnapshot({ theme: initialTheme() }), []);
-  useEffect(() => applyTheme(theme), [theme]);
+  useDeviceClass();
+  useEffect(() => applyTheme(theme, document.documentElement, device), [theme, device]);
   useEffect(() => {
     if (!autoConnect) return;
     void connect(fixtureFromUrl());
@@ -61,6 +64,31 @@ export function App({ autoConnect = true }: { autoConnect?: boolean }) {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
+  if (device === "tablet")
+    return (
+      <main className="console" data-testid="console-root">
+        <TopBar onAlerts={() => alertsRef.current?.focus()} />
+        {state ? <AlertsPanel state={state} ref={alertsRef} /> : <div className="alerts" />}
+        <ActionsStrip />
+        <MapView />
+        {/* selected UAV's course or the new-task form: a drawer beside the map (landscape)
+            or a sheet over the tabs (portrait); empty when neither is open */}
+        <aside className="ctx" aria-label="Selection">
+          {state && <AddTaskForm stations={state.stations.map((s) => s.id)} />}
+          {state && <CourseCard state={state} />}
+        </aside>
+        <OperationsSheet>
+          {state ? (
+            <TabbedViews state={state} />
+          ) : (
+            <div className="empty">
+              <h3>Connecting to the simulation</h3>
+            </div>
+          )}
+        </OperationsSheet>
+        {state && <TimeStrip state={state} />}
+      </main>
+    );
   return (
     <main className="console" data-testid="console-root" data-wall={wall}>
       <TopBar onAlerts={() => alertsRef.current?.focus()} />
