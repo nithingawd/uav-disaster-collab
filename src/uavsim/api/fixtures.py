@@ -6,9 +6,11 @@ stress, all stations busy, comm blackout, UAV failure, no run loaded, stream dis
 """
 
 import math
+import time
 from collections.abc import Callable
 
 from uavsim.api import schemas as sch
+from uavsim.api.sim_control import CRITICAL, RISK_MARGIN, AlertBook, met, reserve_text
 from uavsim.core.rng import RNGFactory
 from uavsim.core.types import TaskType
 
@@ -121,40 +123,25 @@ def _state(
                 deadline_risk=("late", "at_risk", "none", "none", "none")[j % 5],
             )
         )
-    alerts: list[sch.Alert] = []
+    # Alerts follow the fixture's own data, with the live session's rules and copy.
+    book = AlertBook()
     if failure and n_uav > 2:
-        alerts.append(
-            sch.Alert(
-                id="A00001",
-                kind="uav_failure",
-                t=t - 30,
-                subject=uavs[2].id,
-                message=f"{uavs[2].id} failed",
-                acked=False,
-            )
-        )
+        book.raise_("uav_failure", uavs[2].id, t - 30)
     if blackout:
-        alerts.append(
-            sch.Alert(
-                id="A00002",
-                kind="comm_blackout",
-                t=t - 60,
-                subject="BLK-01",
-                message="Comm blackout: BLK-01",
-                acked=False,
+        book.raise_("comm_blackout", "BLK-01", t - 60)
+    for u in uavs:
+        if u.alive and (
+            u.soc_wh - u.reserve_wh < RISK_MARGIN * u.capacity_wh
+            or (u.soc_end_wh is not None and u.soc_end_wh < u.reserve_wh)
+        ):
+            state, action = reserve_text(
+                u.soc_wh, u.reserve_wh, u.soc_end_wh, u.next_charge_station
             )
-        )
-    if busy:
-        alerts.append(
-            sch.Alert(
-                id="A00003",
-                kind="reserve_risk",
-                t=t - 10,
-                subject=uavs[0].id if uavs else "?",
-                message="Below reserve",
-                acked=False,
-            )
-        )
+            book.raise_("reserve_risk", u.id, t - 10, state=state, action=action)
+    for k in tasks:
+        if k.priority >= CRITICAL and k.status == "PENDING":
+            book.raise_("critical_unassigned", k.id, t - 5, at=met(k.release_s))
+    alerts = book.listing()
     links = [(uavs[i].id, uavs[i + 1].id) for i in range(0, max(0, n_uav - 1), 2)]
     if blackout:
         links = links[: len(links) // 3]
@@ -216,6 +203,10 @@ def _state(
                         after=uavs[0].id if uavs else None,
                     )
                 ],
+                charge_changes=[
+                    sch.ChargeChange(uav_id=u.id, before=stations[0].id, after=stations[1].id)
+                    for u in uavs[:1]
+                ],
             )
         ],
     )
@@ -259,6 +250,13 @@ def fixture(name: str) -> sch.State:
         return FIXTURES[name]()
     except KeyError:
         raise KeyError(name) from None
+
+
+def served_fixture(name: str) -> sch.State:
+    """``fixture(name)`` stamped with the current wall clock, keeping its data age (a
+    disconnected fixture reads 45 s old, not months)."""
+    st = fixture(name)
+    return st.model_copy(update={"updated_wall_s": time.time() - (WALL_T0 - st.updated_wall_s)})
 
 
 def fixture_world() -> sch.WorldStatic:

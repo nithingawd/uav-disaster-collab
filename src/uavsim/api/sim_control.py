@@ -38,14 +38,46 @@ _FALLBACK_DEADLINE_S = 1800.0
 _OPERATOR_PREFIX = "OP-"
 
 ALERT_TEXT: dict[str, str] = {
-    "uav_failure": "{subject} failed",
-    "reserve_risk": "{subject} is below its energy reserve",
-    "station_offline": "Station {subject} is offline",
-    "comm_blackout": "Comm blackout: {subject}",
-    "critical_unassigned": "Critical task {subject} is unassigned",
-    "replan_failure": "Replan rejected for {subject}",
+    "uav_failure": "Failed at {at}. Its tasks are being reassigned.",
+    "reserve_risk": "{state}. {action}",
+    "station_offline": "Offline since {at}. Booked UAVs are being rerouted. Check the Replans tab.",
+    "comm_blackout": "Blackout from {at}. UAVs in the area plan locally (CBBA).",
+    "critical_unassigned": "Released {at}, no UAV is planned for it. "
+    "Free or release a UAV, or cancel lower-priority work.",
+    "replan_failure": "The last plan could not be built. Check stations and hazards.",
 }
-"""Engineering placeholder alert text. The final copy is Impeccable's (PRD 21.5 clarify)."""
+"""Alert body copy: what happened and what the operator can do (PRODUCT.md voice). The
+console shows the kind title and subject above it, so the body never repeats them."""
+RISK_MARGIN = 0.1
+"""Reserve risk: SoC within this share of capacity of the reserve (frontend ``reserveRisk``)."""
+
+
+def met(t: float) -> str:
+    """Mission elapsed time, T+hh:mm:ss (frontend ``met``)."""
+    s = max(0, int(t))
+    return f"T+{s // 3600:02d}:{s % 3600 // 60:02d}:{s % 60:02d}"
+
+
+def reserve_text(
+    soc: float, reserve: float, soc_end: float | None, station: str | None
+) -> tuple[str, str]:
+    """``state`` and ``action`` of the ``reserve_risk`` message, with real values."""
+    margin = soc - reserve
+    if margin < 0:
+        state = f"{-margin:.0f} Wh below reserve"
+    elif soc_end is not None and soc_end < reserve:
+        state = f"Plan ends at {soc_end:.0f} Wh, under the {reserve:.0f} Wh reserve"
+    else:
+        state = f"Margin {margin:.0f} Wh over reserve"
+    action = f"Return planned to {station}." if station else "No charge stop planned. Ground it."
+    return state, action
+
+
+def plan_tail(a: Any) -> tuple[float | None, str | None]:  # noqa: ANN401 - UAVAgent
+    """Predicted SoC at the plan end and the next charge/swap station of a UAV's plan."""
+    steps = list(a.plan.steps[a.step_idx :]) if a.plan is not None else []
+    charge = next((st.target_id for st in steps if st.kind in ("CHARGE", "SWAP")), None)
+    return (steps[-1].soc_after_wh if steps else None), charge
 
 
 class ControlError(ValueError):
@@ -60,12 +92,15 @@ class AlertBook:
     _seq: "itertools.count[int]" = field(default_factory=itertools.count)
     _open: dict[tuple[str, str], str] = field(default_factory=dict)
 
-    def raise_(self, kind: sch.AlertKind, subject: str, t: float, dedupe: bool = True) -> None:
+    def raise_(
+        self, kind: sch.AlertKind, subject: str, t: float, *, dedupe: bool = True, **info: str
+    ) -> None:
+        """Raise an alert; ``info`` fills the message (``at`` defaults to ``t`` as T+)."""
         key = (kind, subject)
         if dedupe and key in self._open and not self.alerts[self._open[key]].acked:
             return
         aid = f"A{next(self._seq):05d}"
-        msg = ALERT_TEXT[kind].format(subject=subject)
+        msg = ALERT_TEXT[kind].format(**{"at": met(t), **info})
         self.alerts[aid] = sch.Alert(
             id=aid, kind=kind, t=t, subject=subject, message=msg, acked=False
         )
@@ -185,8 +220,9 @@ class SimSession:
                     self._checkpoints = {c: self._checkpoints[c] for c in keep}
                     self.checkpoint_every_s *= 2
             owners = self.engine.owners()
+            charges = self._charge_stops()
             self.engine.tick()
-            self._after_tick(owners)
+            self._after_tick(owners, charges)
 
     def advance_to(self, t: float) -> None:
         while self.t < min(t, self.duration_s) - 1e-9:
@@ -223,7 +259,12 @@ class SimSession:
 
     # --- per-tick bookkeeping --------------------------------------------------------
 
-    def _after_tick(self, owners_before: dict[str, str]) -> None:
+    def _charge_stops(self) -> dict[str, str | None]:
+        return {a.id: plan_tail(a)[1] for a in self.engine._order if a.alive}
+
+    def _after_tick(
+        self, owners_before: dict[str, str], charges_before: dict[str, str | None]
+    ) -> None:
         eng = self.engine
         t = self.t
         rounds = eng.replanner.rounds
@@ -234,6 +275,12 @@ class SimSession:
                 for j in sorted(set(owners_before) | set(after))
                 if owners_before.get(j) != after.get(j)
             ]
+            charges = self._charge_stops()
+            charge_changes = [
+                sch.ChargeChange(uav_id=u, before=charges_before.get(u), after=charges.get(u))
+                for u in sorted(set(charges_before) | set(charges))
+                if charges_before.get(u) != charges.get(u)
+            ]
             for r in rounds[self._round_idx :]:
                 self.replans.append(
                     sch.ReplanDiff(
@@ -243,6 +290,7 @@ class SimSession:
                         latency_s=r.latency_s,
                         reasons=list(r.reasons),
                         changes=changes,
+                        charge_changes=charge_changes,
                     )
                 )
             self._round_idx = len(rounds)
@@ -254,12 +302,23 @@ class SimSession:
             elif st.online and not was:
                 self.alerts.clear_condition("station_offline", sid)
             self._station_online[sid] = st.online
+        for a in eng._order:
+            if not a.alive:
+                continue
+            reserve = self.reserve_wh(a.id)
+            soc_end, station = plan_tail(a)
+            soc, cap = a.uav.soc_wh, a.uav.spec.battery_wh
+            if soc - reserve < RISK_MARGIN * cap or (soc_end is not None and soc_end < reserve):
+                state, action = reserve_text(soc, reserve, soc_end, station)
+                self.alerts.raise_("reserve_risk", a.id, t, state=state, action=action)
+            else:
+                self.alerts.clear_condition("reserve_risk", a.id)
         crit_age = self.cfg.replanning.batch_interval_s
         for task in eng.world.visible_tasks().values():
             if task.priority < CRITICAL:
                 continue
             if task.status == TaskStatus.PENDING and t - task.release_time >= crit_age:
-                self.alerts.raise_("critical_unassigned", task.id, t)
+                self.alerts.raise_("critical_unassigned", task.id, t, at=met(task.release_time))
             elif task.status != TaskStatus.PENDING:
                 self.alerts.clear_condition("critical_unassigned", task.id)
         self._run_due_actions()
@@ -278,8 +337,6 @@ class SimSession:
                 self.alerts.raise_("uav_failure", str(p.get("uav", "?")), t, dedupe=False)
             elif kind == "EVENT_COMM_BLACKOUT":
                 self.alerts.raise_("comm_blackout", str(p.get("id", "region")), t, dedupe=False)
-            elif kind == "RESERVE_VIOLATION":
-                self.alerts.raise_("reserve_risk", str(data.get("uav", "?")), t)
             elif kind == "PLAN_INVALID":
                 self.alerts.raise_("replan_failure", str(data.get("uav", "?")), t)
         self._event_idx = len(evs)

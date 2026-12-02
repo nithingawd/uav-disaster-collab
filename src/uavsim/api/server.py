@@ -16,7 +16,7 @@ from fastapi import FastAPI, HTTPException, Query, WebSocket, WebSocketDisconnec
 from fastapi.middleware.cors import CORSMiddleware
 
 from uavsim.api import schemas as sch
-from uavsim.api.fixtures import FIXTURES, fixture, fixture_world
+from uavsim.api.fixtures import FIXTURES, fixture_world, served_fixture
 from uavsim.api.sim_control import ControlError, SimSession, SimThread
 from uavsim.api.stream import Differ, build_state, plan_of, world_static
 
@@ -89,7 +89,7 @@ def create_app(
     @app.get("/state", response_model=sch.State)
     def get_state(fixture_name: Annotated[str | None, Query(alias="fixture")] = None) -> sch.State:
         if fixture_name is not None:
-            return _guard(lambda: fixture(fixture_name))
+            return _guard(lambda: served_fixture(fixture_name))
         return build_state(hub.get())
 
     @app.get("/world", response_model=sch.WorldStatic)
@@ -203,7 +203,7 @@ def create_app(
                     if fixture_name not in FIXTURES:
                         await ws.close(code=4404, reason=f"unknown fixture {fixture_name}")
                         return
-                    st = fixture(fixture_name)
+                    st = served_fixture(fixture_name)
                 else:
                     cur = hub.get()
                     if cur is not session:  # a new run was loaded: start with a full state

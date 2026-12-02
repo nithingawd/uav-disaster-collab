@@ -279,6 +279,18 @@ export interface components {
             ][];
         };
         /**
+         * ChargeChange
+         * @description A UAV's next charge/swap station before and after a replan (None: no stop planned).
+         */
+        ChargeChange: {
+            /** After */
+            after: string | null;
+            /** Before */
+            before: string | null;
+            /** Uav Id */
+            uav_id: string;
+        };
+        /**
          * Delta
          * @description A ``WS /stream`` message: entities changed or removed since the previous message.
          *
@@ -411,6 +423,8 @@ export interface components {
         ReplanDiff: {
             /** Changes */
             changes: components["schemas"]["PlanChange"][];
+            /** Charge Changes */
+            charge_changes?: components["schemas"]["ChargeChange"][];
             /** Escalated */
             escalated: boolean;
             /** Kind */

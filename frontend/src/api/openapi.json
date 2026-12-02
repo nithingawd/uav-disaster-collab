@@ -127,6 +127,45 @@
         "title": "Building",
         "type": "object"
       },
+      "ChargeChange": {
+        "additionalProperties": false,
+        "description": "A UAV's next charge/swap station before and after a replan (None: no stop planned).",
+        "properties": {
+          "after": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "After"
+          },
+          "before": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Before"
+          },
+          "uav_id": {
+            "title": "Uav Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "uav_id",
+          "before",
+          "after"
+        ],
+        "title": "ChargeChange",
+        "type": "object"
+      },
       "Delta": {
         "additionalProperties": false,
         "description": "A ``WS /stream`` message: entities changed or removed since the previous message.\n\n``kind=\"full\"`` carries a whole state in ``state``.",
@@ -454,6 +493,13 @@
               "$ref": "#/components/schemas/PlanChange"
             },
             "title": "Changes",
+            "type": "array"
+          },
+          "charge_changes": {
+            "items": {
+              "$ref": "#/components/schemas/ChargeChange"
+            },
+            "title": "Charge Changes",
             "type": "array"
           },
           "escalated": {

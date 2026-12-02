@@ -6,6 +6,7 @@ import {
   streamUrl,
   type ActionResult,
   type Delta,
+  type LogEvent,
   type Plan,
   type State,
   type WorldStatic,
@@ -62,6 +63,8 @@ export interface ConsoleSnapshot {
   plan: Plan | null;
   /** Operator-added task ids not yet in the stream (they arrive on the next sim tick). */
   submitted: string[];
+  /** Replay: the whole run's event log (`GET /runs/{id}`); the stream only has the recent tail. */
+  runEvents: { runId: string; events: LogEvent[] } | null;
 }
 
 export const TABS = ["fleet", "tasks", "energy", "replans", "mission"] as const;
@@ -85,6 +88,7 @@ const initial: ConsoleSnapshot = {
   tab: "fleet",
   plan: null,
   submitted: [],
+  runEvents: null,
 };
 
 let snap: ConsoleSnapshot = initial;
@@ -114,20 +118,49 @@ export function useConsole<T>(select: (s: ConsoleSnapshot) => T): T {
   return useSyncExternalStore(subscribe, () => select(snap));
 }
 
-/** Age of the data in ms, or null before the first message. */
+export interface DataAge {
+  ms: number;
+  /** `receipt`: since the browser got the last message; `data`: since the server built it. */
+  source: "receipt" | "data";
+}
+
+/**
+ * Age of the data, or null before the first message. While stale, messages can still
+ * arrive (a disconnected simulation behind a live stream), so the age is the data's own:
+ * now minus the server wall time the state was built at.
+ */
+export function dataAge(s: ConsoleSnapshot, nowMs: number): DataAge | null {
+  if (s.lastMsgMs === null) return null;
+  const receipt = Math.max(0, nowMs - s.lastMsgMs);
+  const stale =
+    s.conn !== "open" || receipt > STALE_AFTER_MS || s.state?.clock.status === "disconnected";
+  if (!stale || !s.state) return { ms: receipt, source: "receipt" };
+  // never younger than the receipt age (clock skew between server and browser)
+  return { ms: Math.max(receipt, nowMs - s.state.updated_wall_s * 1000), source: "data" };
+}
+
+/** Age of the data in ms (the data's own age while stale), or null before the first message. */
 export function dataAgeMs(s: ConsoleSnapshot, nowMs: number): number | null {
-  return s.lastMsgMs === null ? null : Math.max(0, nowMs - s.lastMsgMs);
+  return dataAge(s, nowMs)?.ms ?? null;
+}
+
+/** Status text for the age, e.g. "Simulation disconnected · last data 45 s ago". */
+export function ageLabel(s: ConsoleSnapshot, nowMs: number): string | null {
+  const a = dataAge(s, nowMs);
+  if (a === null) return null;
+  if (a.source === "receipt") return `last update ${(a.ms / 1000).toFixed(1)} s ago`;
+  const what =
+    s.state?.clock.status === "disconnected"
+      ? "Simulation disconnected"
+      : s.conn !== "open"
+        ? "No connection to the simulation"
+        : "No new data";
+  return `${what} · last data ${Math.round(a.ms / 1000)} s ago`;
 }
 
 /** Positions must never be shown as live when this is true (PRD 21.4 item 6). */
 export function isStale(s: ConsoleSnapshot, nowMs: number): boolean {
-  const age = dataAgeMs(s, nowMs);
-  return (
-    s.conn !== "open" ||
-    age === null ||
-    age > STALE_AFTER_MS ||
-    s.state?.clock.status === "disconnected"
-  );
+  return dataAge(s, nowMs)?.source !== "receipt";
 }
 
 // --- selection and toggles ------------------------------------------------------------
@@ -195,6 +228,8 @@ export function handleMessage(d: Delta, nowMs: number): boolean {
   if (next === null) return false;
   // A run was loaded (replay): its world can differ from the live one.
   if (snap.state && next.run_id !== snap.state.run_id) void refreshWorld();
+  if (next.mode === "replay" && next.run_id && snap.runEvents?.runId !== next.run_id)
+    void loadRunEvents(next.run_id);
   const arrived = snap.submitted.filter((id) => !next.tasks.some((t) => t.id === id));
   setSnapshot({
     state: next,
@@ -203,6 +238,26 @@ export function handleMessage(d: Delta, nowMs: number): boolean {
     ...(arrived.length !== snap.submitted.length ? { submitted: arrived } : {}),
   });
   return true;
+}
+
+let loadingRun: string | null = null;
+
+async function loadRunEvents(runId: string): Promise<void> {
+  if (loadingRun === runId) return;
+  loadingRun = runId;
+  const { data } = await api.GET("/runs/{run_id}", { params: { path: { run_id: runId } } });
+  if (loadingRun !== runId) return;
+  loadingRun = null;
+  if (data) setSnapshot({ runEvents: { runId, events: data.events } });
+}
+
+/** Events for the time strip and event log: the whole run in replay, else the stream tail. */
+const NO_EVENTS: LogEvent[] = [];
+
+export function missionEvents(s: ConsoleSnapshot): LogEvent[] {
+  const st = s.state;
+  if (!st) return NO_EVENTS; // a stable reference: useSyncExternalStore compares selections
+  return st.mode === "replay" && s.runEvents?.runId === st.run_id ? s.runEvents.events : st.events;
 }
 
 async function refreshWorld(): Promise<void> {
