@@ -45,7 +45,9 @@ describe("App", () => {
     setSnapshot({ lastMsgMs: Date.now() - STALE_AFTER_MS - 1000 });
     render(<App autoConnect={false} />);
     expect(screen.getByTestId("connection")).toHaveAttribute("data-stale", "true");
-    expect(screen.getByTestId("connection")).toHaveTextContent(/last update \d+\.\d s ago/);
+    expect(screen.getByTestId("connection")).toHaveTextContent(
+      /STALE · No new data · last data \d+ s ago/,
+    );
   });
 
   it("lists unacknowledged alerts", () => {

@@ -4,7 +4,7 @@
 import { useEffect, useState } from "react";
 import { api, type RunInfo, type State } from "../api/client";
 import { Icon } from "../components/Icon";
-import { dataAgeMs, isStale, setTheme, useConsole } from "../state/store";
+import { ageLabel, isStale, setTheme, useConsole } from "../state/store";
 import { control } from "./control";
 import { ExportMp4 } from "./ExportMp4";
 import { clock24, met } from "./format";
@@ -17,16 +17,19 @@ const MODE_LABEL = { live: "LIVE", replay: "REPLAY", fixture: "FIXTURE" } as con
 export function ConnectionStatus() {
   const snap = useConsole((s) => s);
   const now = useNow();
-  const age = dataAgeMs(snap, now);
+  const label = ageLabel(snap, now);
   const stale = isStale(snap, now);
+  // live: receipt age; stale: the data's own age and why (store.ageLabel)
   const text =
     snap.conn !== "open" && !snap.state
       ? snap.conn === "connecting"
         ? "Connecting to the simulation"
         : "No connection to the simulation"
-      : age === null
+      : label === null
         ? `stream ${snap.conn}`
-        : `stream ${snap.conn} · last update ${(age / 1000).toFixed(1)} s ago`;
+        : stale
+          ? label
+          : `stream ${snap.conn} · ${label}`;
   return (
     <span className="age" role="status" data-testid="connection" data-stale={stale}>
       {stale && snap.state ? "STALE · " : ""}
