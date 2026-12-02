@@ -8,7 +8,7 @@ import { select, useConsole } from "../state/store";
 import { MODE } from "./tables";
 
 /** Alive UAVs lowest SoC first, failed ones last (the alert band already names them). */
-export function bySocAscending(uavs: Uav[]): Uav[] {
+function bySocAscending(uavs: Uav[]): Uav[] {
   return [...uavs].sort(
     (a, b) =>
       Number(b.alive) - Number(a.alive) || a.soc_wh / a.capacity_wh - b.soc_wh / b.capacity_wh,
