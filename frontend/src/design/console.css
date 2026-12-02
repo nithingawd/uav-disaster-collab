@@ -20,6 +20,8 @@ body {
   font-size: var(--fs-base);
   line-height: var(--lh-base);
   font-variant-numeric: tabular-nums;
+  /* the condensed face's space is 2 px at 12 px; words ran together in small copy */
+  word-spacing: var(--word-spacing);
   -webkit-font-smoothing: antialiased;
 }
 ::selection {

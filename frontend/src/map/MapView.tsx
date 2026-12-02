@@ -6,9 +6,10 @@ import { useMemo, useRef, useState } from "react";
 import { Icon } from "../components/Icon";
 import { MAP_GEO } from "../design/theme";
 import {
-  LAYERS,
   armAddTask,
+  dataAgeMs,
   isStale,
+  LAYERS,
   placeTask,
   select,
   toggleLayer,
@@ -103,15 +104,16 @@ function useStale(): boolean {
 
 function StaleBanner() {
   const stale = useStale();
-  const last = useConsole((s) => s.lastMsgMs);
+  // the data's own age, as in the top bar (store.dataAgeMs), not the receipt time
+  const snap = useConsole((s) => s);
   const now = useNow(1000);
   if (!stale) return null;
-  const age = last === null ? null : Math.max(0, now - last);
+  const age = dataAgeMs(snap, now);
   return (
     <div className="stale-banner" role="status">
       <Icon name="danger" />
       Positions not live
-      {age !== null ? ` · last update ${Math.round(age / 1000)} s ago` : ""}
+      {age !== null ? ` · last data ${Math.round(age / 1000)} s ago` : ""}
     </div>
   );
 }

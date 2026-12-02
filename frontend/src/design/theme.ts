@@ -54,6 +54,7 @@ export function applyTheme(
     if (typeof v === "string" && !k.startsWith("$")) vars[`--zw-${k}`] = v;
   for (const [k, v] of Object.entries(tokens.motion)) vars[`--m-${k}`] = v;
   vars["--font-ui"] = tokens.font.family.ui;
+  vars["--word-spacing"] = tokens.font["word-spacing"];
   for (const [k, v] of Object.entries(vars)) root.style.setProperty(k, v);
   // tablet-only sizes (drawer, alert card) must not linger after a switch back to laptop
   for (const k of Object.keys(tokens.device.tablet.size))
