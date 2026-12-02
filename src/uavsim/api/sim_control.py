@@ -29,6 +29,8 @@ TRACK_POINTS = 300
 EVENT_TAIL = 300
 REPLAN_TAIL = 50
 CRITICAL = 5
+MAX_CHECKPOINTS = 3
+"""A late-mission engine copy is ~1 GB (planner caches); 18 of them ran 15 GB out of memory."""
 REPLAY_SPEED = 20.0
 """Default replay speed: a 90 min mission plays in ~4.5 min and reads as an animation at 5 Hz."""
 _DEFAULT_DEADLINE_S = {TaskType.DELIVERY: 1200.0, TaskType.SAR: 900.0}
@@ -176,6 +178,12 @@ class SimSession:
                 return
             if self.mode == "replay" and self._due_checkpoint():
                 self._checkpoints[self.t] = copy.deepcopy(self.engine)
+                if len(self._checkpoints) > MAX_CHECKPOINTS:
+                    # thin to every other checkpoint and space new ones twice as far apart:
+                    # memory stays bounded and backward seeks still find an earlier base
+                    keep = sorted(self._checkpoints)[::2]
+                    self._checkpoints = {c: self._checkpoints[c] for c in keep}
+                    self.checkpoint_every_s *= 2
             owners = self.engine.owners()
             self.engine.tick()
             self._after_tick(owners)

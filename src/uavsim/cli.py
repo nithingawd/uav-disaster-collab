@@ -222,7 +222,9 @@ class _FixtureOnly:
 def dashboard_cmd(
     config: Annotated[Path, typer.Option(help="Run config YAML.")] = Path("configs/default.yaml"),
     port: Annotated[int, typer.Option(help="API port.")] = 8000,
-    runs_dir: Annotated[Path, typer.Option(help="Saved runs for replay.")] = Path("runs"),
+    runs_dir: Annotated[
+        Path, typer.Option(help="Folder of saved runs offered for replay (one run per subfolder).")
+    ] = Path("runs"),
     research: Annotated[
         bool, typer.Option("--research", help="Research/demo mode (algorithm switching).")
     ] = False,
@@ -252,6 +254,88 @@ def dashboard_cmd(
     finally:
         if vite is not None:
             vite.terminate()
+
+
+@app.command("replay")
+def replay_cmd(
+    run_dir: Annotated[Path, typer.Argument(help="Saved run directory (runs/<run_id>/).")],
+    port: Annotated[int, typer.Option(help="API port (when serving the console).")] = 8000,
+    export: Annotated[
+        str | None, typer.Option(help="Export the replay instead of serving it: 'mp4'.")
+    ] = None,
+    out: Annotated[Path, typer.Option(help="Output file for --export.")] = Path("replay.mp4"),
+    frontend: Annotated[
+        bool, typer.Option("--frontend/--no-frontend", help="Also start the Vite dev server.")
+    ] = True,
+) -> None:
+    """Replay a saved run in the console, or export it as an MP4 rendered by the console's
+    replay view in headless Chromium (needs node and a built frontend; see docs/replay.md)."""
+    import subprocess
+
+    import uvicorn
+
+    from uavsim.api.server import create_app
+    from uavsim.api.sim_control import ControlError, SimSession
+
+    if export not in (None, "mp4"):
+        console.print(f"unsupported export format {export!r}; supported: mp4", markup=False)
+        raise typer.Exit(code=2)
+    run_dir = run_dir.resolve()
+    try:
+        session = SimSession.from_run(run_dir)
+    except (ControlError, UavsimError) as exc:
+        console.print(str(exc), markup=False)
+        raise typer.Exit(code=2) from exc
+    api = create_app(session, runs_dir=run_dir.parent)
+    if export is None:
+        vite = subprocess.Popen(["npm", "--prefix", "frontend", "run", "dev"]) if frontend else None
+        try:
+            uvicorn.run(api, host="127.0.0.1", port=port)
+        finally:
+            if vite is not None:
+                vite.terminate()
+        return
+    raise typer.Exit(code=_export_mp4(api, out.resolve()))
+
+
+def _export_mp4(api: object, out: Path) -> int:  # pragma: no cover - needs node + Chromium
+    """Serve the API and the built console on free ports; the node driver presses Export MP4."""
+    import functools
+    import http.server
+    import socket
+    import subprocess
+    import threading
+    import time
+
+    import uvicorn
+
+    dist = Path("frontend/dist")
+    if not (dist / "index.html").is_file():
+        subprocess.run(["npm", "--prefix", "frontend", "run", "build"], check=True)
+
+    def free_port() -> int:
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            return int(s.getsockname()[1])
+
+    api_port = free_port()
+    server = uvicorn.Server(
+        uvicorn.Config(api, host="127.0.0.1", port=api_port, log_level="warning")  # type: ignore[arg-type]
+    )
+    api_thread = threading.Thread(target=server.run, daemon=True)
+    api_thread.start()
+    while not server.started:
+        time.sleep(0.05)
+    handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=str(dist.resolve()))
+    httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    url = f"http://127.0.0.1:{httpd.server_address[1]}/?api=http://127.0.0.1:{api_port}"
+    try:
+        return subprocess.call(["node", "frontend/scripts/export-replay.mjs", url, str(out)])
+    finally:
+        httpd.shutdown()
+        server.should_exit = True
+        api_thread.join(timeout=5)
 
 
 def _fmt(v: object) -> str:

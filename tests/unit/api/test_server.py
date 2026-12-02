@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from uavsim.api import schemas as sch
 from uavsim.api.fixtures import FIXTURES, fixture
 from uavsim.api.server import create_app, openapi_schema
-from uavsim.api.sim_control import SimSession
+from uavsim.api.sim_control import MAX_CHECKPOINTS, REPLAY_SPEED, SimSession
 from uavsim.api.stream import Differ, build_state
 from uavsim.core.config import load_config
 from uavsim.sim.runner import run, with_overrides
@@ -144,6 +144,14 @@ def test_replay_seek_backwards_matches_forward_run():
     assert {a.id: a.uav.pos for a in s.engine._order} == pos_fwd
 
 
+def test_replay_checkpoints_stay_bounded():
+    s = SimSession(_cfg(), mode="replay", checkpoint_every_s=10.0)
+    s.advance_to(200.0)
+    assert 0 < len(s._checkpoints) <= MAX_CHECKPOINTS
+    s.seek(15.0)  # backwards from a thinned set still lands exactly
+    assert s.t == pytest.approx(15.0)
+
+
 def test_runs_listing_and_load(tmp_path):
     res = run(_cfg(duration_s=30.0), out_dir=tmp_path)
     s = SimSession(_cfg())
@@ -158,6 +166,7 @@ def test_runs_listing_and_load(tmp_path):
         assert r.status_code == 200
         st = c.get("/state").json()
         assert st["mode"] == "replay" and st["run_id"] == res.run_dir.name
+        assert st["clock"]["speed"] == REPLAY_SPEED  # plays as an animation, not at 1x
 
 
 def test_stream_sends_full_state_then_deltas(client, live):
