@@ -99,7 +99,32 @@ to reverse.
 - Diagnosis: the browser does fire pointer/touch/click events, but Playwright's tap is
   instantaneous and deck.gl's tap recogniser ignores it; a CDP `touchStart`, 80 ms,
   `touchEnd` sequence (a real finger tap) places the task. Mouse click also works.
-- Choice: the spec taps the map with that CDP sequence. No app change needed.
+- Attempt 2: with the 80 ms CDP tap the FIRST tap on the canvas was still ignored; the
+  second one placed the task (also when the Add task button was tapped the same way). So a
+  real operator's first tap after "Add task" would do nothing: an app bug, not a test one.
+- Fix (attempt 3, works): add-task placement moved from deck.gl's `onClick` (its tap
+  recogniser) to the DOM `click` on the map wrapper, unprojected through the deck
+  viewport (`MapView.tsx`); a press that moved > 6 px is a pan and does not place. Entity
+  selection still uses deck.gl picking. The laptop mouse path uses the same code (existing
+  e2e "operator adds a task by clicking the map" covers it).
+- The spec keeps the realistic 80 ms CDP tap (instant taps are not taps for deck.gl).
+- Reverse: restore the `armed` branch in DeckGL `onClick`.
+
+## D14. Sheet grip: tap cycles in onClick, not on pointer-up (attempt log)
+- Attempt 1 cycled the snap on pointer-up. In portrait the layout changed before the
+  browser's synthetic click arrived, so the click landed on the fleet row that slid under
+  the finger and opened a course card (found by the e2e test timing out).
+- Fix: drags snap on pointer-up; taps (and Enter/Space) cycle in the grip's own `onClick`;
+  a click that follows a drag is ignored. The spec asserts that a grip tap selects nothing
+  and that a drag up snaps to full.
+
+## D15. Verification notes
+- The existing laptop e2e (`tests/e2e`, 5 tests) was run against this build on ports
+  4193/8200 with a temporary config: 5 passed on a fresh API session. (Two failed on an API
+  session that earlier runs had left in a different live state; a fresh session fixed it.)
+- Pre-existing, not changed: the energy axis label "+45 min" is clipped at the right edge
+  on both laptop and tablet; reservation `<title>` tooltips are hover-only (on the tablet
+  the wider bars show the UAV label inline more often).
 
 ## D13. Measured "visible interactive elements"
 - Measured every rendered button, link, input, select, tab, table row and pointer-cursor

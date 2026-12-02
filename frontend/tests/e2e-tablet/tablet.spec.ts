@@ -138,6 +138,15 @@ for (const [name, viewport] of [
       await page.getByTestId("sheet-grip").tap();
       await expect(sheet).toHaveAttribute("data-snap", "peek");
       await expect(page.getByRole("tab", { name: /Fleet/ })).toBeInViewport();
+      // tapping the grip never selects what slides under the finger
+      await expect(page.getByTestId("course")).toHaveCount(0);
+      // dragging the grip up most of the screen snaps to full
+      const g = (await page.getByTestId("sheet-grip").boundingBox())!;
+      await page.mouse.move(g.x + g.width / 2, g.y + g.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(g.x + g.width / 2, viewport.height * 0.2, { steps: 8 });
+      await page.mouse.up();
+      await expect(sheet).toHaveAttribute("data-snap", "full");
     });
   });
 }

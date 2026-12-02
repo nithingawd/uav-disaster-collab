@@ -1,0 +1,2029 @@
+{
+ "viewport": {
+  "width": 1024,
+  "height": 768
+ },
+ "measured": 403,
+ "under44": [],
+ "min": {
+  "w": 44,
+  "h": 44
+ },
+ "boxes": [
+  {
+   "what": "button[button] Pause",
+   "w": 96,
+   "h": 44
+  },
+  {
+   "what": "input[number] Simulation speed",
+   "w": 64,
+   "h": 44
+  },
+  {
+   "what": "button[button] 0 alerts",
+   "w": 107,
+   "h": 44
+  },
+  {
+   "what": "button[button] Switch to light theme",
+   "w": 46,
+   "h": 44
+  },
+  {
+   "what": "button[button] Add task",
+   "w": 114,
+   "h": 44
+  },
+  {
+   "what": "button[button] Layers",
+   "w": 100,
+   "h": 44
+  },
+  {
+   "what": "button[button] Panel size: half. Tap to change, drag to resize.",
+   "w": 66,
+   "h": 44
+  },
+  {
+   "what": "button[button] Fleet13",
+   "w": 183.2,
+   "h": 44
+  },
+  {
+   "what": "button[button] Tasks40",
+   "w": 183.2,
+   "h": 44
+  },
+  {
+   "what": "button[button] Energy",
+   "w": 183.2,
+   "h": 44
+  },
+  {
+   "what": "button[button] Replans1",
+   "w": 183.2,
+   "h": 44
+  },
+  {
+   "what": "button[button] Mission",
+   "w": 183.2,
+   "h": 44
+  },
+  {
+   "what": "button[button] UAV",
+   "w": 44,
+   "h": 44
+  },
+  {
+   "what": "button[button] SoC",
+   "w": 44,
+   "h": 44
+  },
+  {
+   "what": "tr SCOUT-01",
+   "w": 1024,
+   "h": 45
+  },
+  {
+   "what": "button[button] SCOUT-01",
+   "w": 71,
+   "h": 44
+  },
+  {
+   "what": "tr VTOL-02",
+   "w": 1024,
+   "h": 45
+  },
+  {
+   "what": "button[button] VTOL-02",
+   "w": 62,
+   "h": 44
+  },
+  {
+   "what": "tr HEAVY-03",
+   "w": 1024,
+   "h": 45
+  },
+  {
+   "what": "button[button] HEAVY-03",
+   "w": 67,
+   "h": 44
+  },
+  {
+   "what": "tr RELAY-04",
+   "w": 1024,
+   "h": 45
+  },
+  {
+   "what": "button[button] RELAY-04",
+   "w": 67,
+   "h": 44
+  },
+  {
+   "what": "tr SCOUT-05",
+   "w": 1024,
+   "h": 45
+  },
+  {
+   "what": "button[button] SCOUT-05",
+   "w": 72,
+   "h": 44
+  },
+  {
+   "what": "tr VTOL-06",
+   "w": 1024,
+   "h": 45
+  },
+  {
+   "what": "button[button] VTOL-06",
+   "w": 62,
+   "h": 44
+  },
+  {
+   "what": "tr HEAVY-07",
+   "w": 1024,
+   "h": 45
+  },
+  {
+   "what": "button[button] HEAVY-07",
+   "w": 67,
+   "h": 44
+  },
+  {
+   "what": "tr RELAY-08",
+   "w": 1024,
+   "h": 45
+  },
+  {
+   "what": "button[button] RELAY-08",
+   "w": 66,
+   "h": 44
+  },
+  {
+   "what": "tr SCOUT-09",
+   "w": 1024,
+   "h": 45
+  },
+  {
+   "what": "button[button] SCOUT-09",
+   "w": 72,
+   "h": 44
+  },
+  {
+   "what": "tr VTOL-10",
+   "w": 1024,
+   "h": 45
+  },
+  {
+   "what": "button[button] VTOL-10",
+   "w": 61,
+   "h": 44
+  },
+  {
+   "what": "tr HEAVY-11",
+   "w": 1024,
+   "h": 45
+  },
+  {
+   "what": "button[button] HEAVY-11",
+   "w": 65,
+   "h": 44
+  },
+  {
+   "what": "tr RELAY-12",
+   "w": 1024,
+   "h": 45
+  },
+  {
+   "what": "button[button] RELAY-12",
+   "w": 65,
+   "h": 44
+  },
+  {
+   "what": "tr SCOUT-13",
+   "w": 1024,
+   "h": 45
+  },
+  {
+   "what": "button[button] SCOUT-13",
+   "w": 71,
+   "h": 44
+  },
+  {
+   "what": "button[button] Pause",
+   "w": 96,
+   "h": 44
+  },
+  {
+   "what": "input[number] Simulation speed",
+   "w": 64,
+   "h": 44
+  },
+  {
+   "what": "button[button] 0 alerts",
+   "w": 107,
+   "h": 44
+  },
+  {
+   "what": "button[button] Switch to light theme",
+   "w": 46,
+   "h": 44
+  },
+  {
+   "what": "button[button] Add task",
+   "w": 114,
+   "h": 44
+  },
+  {
+   "what": "button[button] Layers",
+   "w": 100,
+   "h": 44
+  },
+  {
+   "what": "button[button] Panel size: half. Tap to change, drag to resize.",
+   "w": 66,
+   "h": 44
+  },
+  {
+   "what": "button[button] Fleet13",
+   "w": 183.2,
+   "h": 44
+  },
+  {
+   "what": "button[button] Tasks40",
+   "w": 183.2,
+   "h": 44
+  },
+  {
+   "what": "button[button] Energy",
+   "w": 183.2,
+   "h": 44
+  },
+  {
+   "what": "button[button] Replans1",
+   "w": 183.2,
+   "h": 44
+  },
+  {
+   "what": "button[button] Mission",
+   "w": 183.2,
+   "h": 44
+  },
+  {
+   "what": "input[checkbox] ",
+   "w": 44,
+   "h": 44
+  },
+  {
+   "what": "tr T009",
+   "w": 1024,
+   "h": 45
+  },
+  {
+   "what": "button[button] T009",
+   "w": 44,
+   "h": 44
+  },
+  {
+   "what": "select Priority of T009",
+   "w": 47,
+   "h": 44
+  },
+  {
+   "what": "button[button] Cancel",
+   "w": 74,
+   "h": 44
+  },
+  {
+   "what": "tr T029",
+   "w": 1024,
+   "h": 45
+  },
+  {
+   "what": "button[button] T029",
+   "w": 44,
+   "h": 44
+  },
+  {
+   "what": "select Priority of T029",
+   "w": 47,
+   "h": 44
+  },
+  {
+   "what": "button[button] Cancel",
+   "w": 74,
+   "h": 44
+  },
+  {
+   "what": "tr T015",
+   "w": 1024,
+   "h": 45
+  },
+  {
+   "what": "button[button] T015",
+   "w": 44,
+   "h": 44
+  },
+  {
+   "what": "select Priority of T015",
+   "w": 47,
+   "h": 44
+  },
+  {
+   "what": "button[button] Cancel",
+   "w": 74,
+   "h": 44
+  },
+  {
+   "what": "tr T005",
+   "w": 1024,
+   "h": 45
+  },
+  {
+   "what": "button[button] T005",
+   "w": 44,
+   "h": 44
+  },
+  {
+   "what": "select Priority of T005",
+   "w": 47,
+   "h": 44
+  },
+  {
+   "what": "button[button] Cancel",
+   "w": 74,
+   "h": 44
+  },
+  {
+   "what": "tr T010",
+   "w": 1024,
+   "h": 45
+  },
+  {
+   "what": "button[button] T010",
+   "w": 44,
+   "h": 44
+  },
+  {
+   "what": "select Priority of T010",
+   "w": 47,
+   "h": 44
+  },
+  {
+   "what": "button[button] Cancel",
+   "w": 74,
+   "h": 44
+  },
+  {
+   "what": "tr T025",
+   "w": 1024,
+   "h": 45
+  },
+  {
+   "what": "button[button] T025",
+   "w": 44,
+   "h": 44
+  },
+  {
+   "what": "select Priority of T025",
+   "w": 47,
+   "h": 44
+  },
+  {
+   "what": "button[button] Cancel",
+   "w": 74,
+   "h": 44
+  },
+  {
+   "what": "tr T000",
+   "w": 1024,
+   "h": 45
+  },
+  {
+   "what": "button[button] T000",
+   "w": 44,
+   "h": 44
+  },
+  {
+   "what": "select Priority of T000",
+   "w": 47,
+   "h": 44
+  },
+  {
+   "what": "button[button] Cancel",
+   "w": 74,
+   "h": 44
+  },
+  {
+   "what": "tr T020",
+   "w": 1024,
+   "h": 45
+  },
+  {
+   "what": "button[button] T020",
+   "w": 44,
+   "h": 44
+  },
+  {
+   "what": "select Priority of T020",
+   "w": 47,
+   "h": 44
+  },
+  {
+   "what": "button[button] Cancel",
+   "w": 74,
+   "h": 44
+  },
+  {
+   "what": "tr T030",
+   "w": 1024,
+   "h": 45
+  },
+  {
+   "what": "button[button] T030",
+   "w": 44,
+   "h": 44
+  },
+  {
+   "what": "select Priority of T030",
+   "w": 47,
+   "h": 44
+  },
+  {
+   "what": "button[button] Cancel",
+   "w": 74,
+   "h": 44
+  },
+  {
+   "what": "tr T035",
+   "w": 1024,
+   "h": 45
+  },
+  {
+   "what": "button[button] T035",
+   "w": 44,
+   "h": 44
+  },
+  {
+   "what": "select Priority of T035",
+   "w": 47,
+   "h": 44
+  },
+  {
+   "what": "button[button] Cancel",
+   "w": 74,
+   "h": 44
+  },
+  {
+   "what": "tr T021",
+   "w": 1024,
+   "h": 45
+  },
+  {
+   "what": "button[button] T021",
+   "w": 44,
+   "h": 44
+  },
+  {
+   "what": "select Priority of T021",
+   "w": 47,
+   "h": 44
+  },
+  {
+   "what": "button[button] Cancel",
+   "w": 74,
+   "h": 44
+  },
+  {
+   "what": "tr T011",
+   "w": 1024,
+   "h": 45
+  },
+  {
+   "what": "button[button] T011",
+   "w": 44,
+   "h": 44
+  },
+  {
+   "what": "select Priority of T011",
+   "w": 47,
+   "h": 44
+  },
+  {
+   "what": "button[button] Cancel",
+   "w": 74,
+   "h": 44
+  },
+  {
+   "what": "tr T001",
+   "w": 1024,
+   "h": 45
+  },
+  {
+   "what": "button[button] T001",
+   "w": 44,
+   "h": 44
+  },
+  {
+   "what": "select Priority of T001",
+   "w": 47,
+   "h": 44
+  },
+  {
+   "what": "button[button] Cancel",
+   "w": 74,
+   "h": 44
+  },
+  {
+   "what": "tr T006",
+   "w": 1024,
+   "h": 45
+  },
+  {
+   "what": "button[button] T006",
+   "w": 44,
+   "h": 44
+  },
+  {
+   "what": "select Priority of T006",
+   "w": 47,
+   "h": 44
+  },
+  {
+   "what": "button[button] Cancel",
+   "w": 74,
+   "h": 44
+  },
+  {
+   "what": "tr T016",
+   "w": 1024,
+   "h": 45
+  },
+  {
+   "what": "button[button] T016",
+   "w": 44,
+   "h": 44
+  },
+  {
+   "what": "select Priority of T016",
+   "w": 47,
+   "h": 44
+  },
+  {
+   "what": "button[button] Cancel",
+   "w": 74,
+   "h": 44
+  },
+  {
+   "what": "tr T036",
+   "w": 1024,
+   "h": 45
+  },
+  {
+   "what": "button[button] T036",
+   "w": 44,
+   "h": 44
+  },
+  {
+   "what": "select Priority of T036",
+   "w": 47,
+   "h": 44
+  },
+  {
+   "what": "button[button] Cancel",
+   "w": 74,
+   "h": 44
+  },
+  {
+   "what": "tr T026",
+   "w": 1024,
+   "h": 45
+  },
+  {
+   "what": "button[button] T026",
+   "w": 44,
+   "h": 44
+  },
+  {
+   "what": "select Priority of T026",
+   "w": 47,
+   "h": 44
+  },
+  {
+   "what": "button[button] Cancel",
+   "w": 74,
+   "h": 44
+  },
+  {
+   "what": "tr T031",
+   "w": 1024,
+   "h": 45
+  },
+  {
+   "what": "button[button] T031",
+   "w": 44,
+   "h": 44
+  },
+  {
+   "what": "select Priority of T031",
+   "w": 47,
+   "h": 44
+  },
+  {
+   "what": "button[button] Cancel",
+   "w": 74,
+   "h": 44
+  },
+  {
+   "what": "tr T003",
+   "w": 1024,
+   "h": 45
+  },
+  {
+   "what": "button[button] T003",
+   "w": 44,
+   "h": 44
+  },
+  {
+   "what": "select Priority of T003",
+   "w": 47,
+   "h": 44
+  },
+  {
+   "what": "button[button] Cancel",
+   "w": 74,
+   "h": 44
+  },
+  {
+   "what": "tr T018",
+   "w": 1024,
+   "h": 45
+  },
+  {
+   "what": "button[button] T018",
+   "w": 44,
+   "h": 44
+  },
+  {
+   "what": "select Priority of T018",
+   "w": 47,
+   "h": 44
+  },
+  {
+   "what": "button[button] Cancel",
+   "w": 74,
+   "h": 44
+  },
+  {
+   "what": "tr T004",
+   "w": 1024,
+   "h": 45
+  },
+  {
+   "what": "button[button] T004",
+   "w": 44,
+   "h": 44
+  },
+  {
+   "what": "select Priority of T004",
+   "w": 47,
+   "h": 44
+  },
+  {
+   "what": "button[button] Cancel",
+   "w": 74,
+   "h": 44
+  },
+  {
+   "what": "tr T007",
+   "w": 1024,
+   "h": 45
+  },
+  {
+   "what": "button[button] T007",
+   "w": 44,
+   "h": 44
+  },
+  {
+   "what": "select Priority of T007",
+   "w": 47,
+   "h": 44
+  },
+  {
+   "what": "button[button] Cancel",
+   "w": 74,
+   "h": 44
+  },
+  {
+   "what": "tr T014",
+   "w": 1024,
+   "h": 45
+  },
+  {
+   "what": "button[button] T014",
+   "w": 44,
+   "h": 44
+  },
+  {
+   "what": "select Priority of T014",
+   "w": 47,
+   "h": 44
+  },
+  {
+   "what": "button[button] Cancel",
+   "w": 74,
+   "h": 44
+  },
+  {
+   "what": "tr T019",
+   "w": 1024,
+   "h": 45
+  },
+  {
+   "what": "button[button] T019",
+   "w": 44,
+   "h": 44
+  },
+  {
+   "what": "select Priority of T019",
+   "w": 47,
+   "h": 44
+  },
+  {
+   "what": "button[button] Cancel",
+   "w": 74,
+   "h": 44
+  },
+  {
+   "what": "tr T022",
+   "w": 1024,
+   "h": 45
+  },
+  {
+   "what": "button[button] T022",
+   "w": 44,
+   "h": 44
+  },
+  {
+   "what": "select Priority of T022",
+   "w": 47,
+   "h": 44
+  },
+  {
+   "what": "button[button] Cancel",
+   "w": 74,
+   "h": 44
+  },
+  {
+   "what": "tr T027",
+   "w": 1024,
+   "h": 45
+  },
+  {
+   "what": "button[button] T027",
+   "w": 44,
+   "h": 44
+  },
+  {
+   "what": "select Priority of T027",
+   "w": 47,
+   "h": 44
+  },
+  {
+   "what": "button[button] Cancel",
+   "w": 74,
+   "h": 44
+  },
+  {
+   "what": "tr T028",
+   "w": 1024,
+   "h": 45
+  },
+  {
+   "what": "button[button] T028",
+   "w": 44,
+   "h": 44
+  },
+  {
+   "what": "select Priority of T028",
+   "w": 47,
+   "h": 44
+  },
+  {
+   "what": "button[button] Cancel",
+   "w": 74,
+   "h": 44
+  },
+  {
+   "what": "tr T032",
+   "w": 1024,
+   "h": 45
+  },
+  {
+   "what": "button[button] T032",
+   "w": 44,
+   "h": 44
+  },
+  {
+   "what": "select Priority of T032",
+   "w": 47,
+   "h": 44
+  },
+  {
+   "what": "button[button] Cancel",
+   "w": 74,
+   "h": 44
+  },
+  {
+   "what": "tr T039",
+   "w": 1024,
+   "h": 45
+  },
+  {
+   "what": "button[button] T039",
+   "w": 44,
+   "h": 44
+  },
+  {
+   "what": "select Priority of T039",
+   "w": 47,
+   "h": 44
+  },
+  {
+   "what": "button[button] Cancel",
+   "w": 74,
+   "h": 44
+  },
+  {
+   "what": "tr T002",
+   "w": 1024,
+   "h": 45
+  },
+  {
+   "what": "button[button] T002",
+   "w": 44,
+   "h": 44
+  },
+  {
+   "what": "select Priority of T002",
+   "w": 47,
+   "h": 44
+  },
+  {
+   "what": "button[button] Cancel",
+   "w": 74,
+   "h": 44
+  },
+  {
+   "what": "tr T008",
+   "w": 1024,
+   "h": 45
+  },
+  {
+   "what": "button[button] T008",
+   "w": 44,
+   "h": 44
+  },
+  {
+   "what": "select Priority of T008",
+   "w": 47,
+   "h": 44
+  },
+  {
+   "what": "button[button] Cancel",
+   "w": 74,
+   "h": 44
+  },
+  {
+   "what": "tr T012",
+   "w": 1024,
+   "h": 45
+  },
+  {
+   "what": "button[button] T012",
+   "w": 44,
+   "h": 44
+  },
+  {
+   "what": "select Priority of T012",
+   "w": 47,
+   "h": 44
+  },
+  {
+   "what": "button[button] Cancel",
+   "w": 74,
+   "h": 44
+  },
+  {
+   "what": "tr T017",
+   "w": 1024,
+   "h": 45
+  },
+  {
+   "what": "button[button] T017",
+   "w": 44,
+   "h": 44
+  },
+  {
+   "what": "select Priority of T017",
+   "w": 47,
+   "h": 44
+  },
+  {
+   "what": "button[button] Cancel",
+   "w": 74,
+   "h": 44
+  },
+  {
+   "what": "tr T024",
+   "w": 1024,
+   "h": 45
+  },
+  {
+   "what": "button[button] T024",
+   "w": 44,
+   "h": 44
+  },
+  {
+   "what": "select Priority of T024",
+   "w": 47,
+   "h": 44
+  },
+  {
+   "what": "button[button] Cancel",
+   "w": 74,
+   "h": 44
+  },
+  {
+   "what": "tr T033",
+   "w": 1024,
+   "h": 45
+  },
+  {
+   "what": "button[button] T033",
+   "w": 44,
+   "h": 44
+  },
+  {
+   "what": "select Priority of T033",
+   "w": 47,
+   "h": 44
+  },
+  {
+   "what": "button[button] Cancel",
+   "w": 74,
+   "h": 44
+  },
+  {
+   "what": "tr T013",
+   "w": 1024,
+   "h": 45
+  },
+  {
+   "what": "button[button] T013",
+   "w": 44,
+   "h": 44
+  },
+  {
+   "what": "select Priority of T013",
+   "w": 47,
+   "h": 44
+  },
+  {
+   "what": "button[button] Cancel",
+   "w": 74,
+   "h": 44
+  },
+  {
+   "what": "tr T023",
+   "w": 1024,
+   "h": 45
+  },
+  {
+   "what": "button[button] T023",
+   "w": 44,
+   "h": 44
+  },
+  {
+   "what": "select Priority of T023",
+   "w": 47,
+   "h": 44
+  },
+  {
+   "what": "button[button] Cancel",
+   "w": 74,
+   "h": 44
+  },
+  {
+   "what": "tr T037",
+   "w": 1024,
+   "h": 45
+  },
+  {
+   "what": "button[button] T037",
+   "w": 44,
+   "h": 44
+  },
+  {
+   "what": "select Priority of T037",
+   "w": 47,
+   "h": 44
+  },
+  {
+   "what": "button[button] Cancel",
+   "w": 74,
+   "h": 44
+  },
+  {
+   "what": "tr T038",
+   "w": 1024,
+   "h": 45
+  },
+  {
+   "what": "button[button] T038",
+   "w": 44,
+   "h": 44
+  },
+  {
+   "what": "select Priority of T038",
+   "w": 47,
+   "h": 44
+  },
+  {
+   "what": "button[button] Cancel",
+   "w": 74,
+   "h": 44
+  },
+  {
+   "what": "tr T034",
+   "w": 1024,
+   "h": 45
+  },
+  {
+   "what": "button[button] T034",
+   "w": 44,
+   "h": 44
+  },
+  {
+   "what": "select Priority of T034",
+   "w": 47,
+   "h": 44
+  },
+  {
+   "what": "button[button] Cancel",
+   "w": 74,
+   "h": 44
+  },
+  {
+   "what": "button[button] Pause",
+   "w": 96,
+   "h": 44
+  },
+  {
+   "what": "input[number] Simulation speed",
+   "w": 64,
+   "h": 44
+  },
+  {
+   "what": "button[button] 0 alerts",
+   "w": 107,
+   "h": 44
+  },
+  {
+   "what": "button[button] Switch to light theme",
+   "w": 46,
+   "h": 44
+  },
+  {
+   "what": "button[button] Add task",
+   "w": 114,
+   "h": 44
+  },
+  {
+   "what": "button[button] Layers",
+   "w": 100,
+   "h": 44
+  },
+  {
+   "what": "button[button] Panel size: half. Tap to change, drag to resize.",
+   "w": 66,
+   "h": 44
+  },
+  {
+   "what": "button[button] Fleet13",
+   "w": 183.2,
+   "h": 44
+  },
+  {
+   "what": "button[button] Tasks40",
+   "w": 183.2,
+   "h": 44
+  },
+  {
+   "what": "button[button] Energy",
+   "w": 183.2,
+   "h": 44
+  },
+  {
+   "what": "button[button] Replans1",
+   "w": 183.2,
+   "h": 44
+  },
+  {
+   "what": "button[button] Mission",
+   "w": 183.2,
+   "h": 44
+  },
+  {
+   "what": "g S10/4 · queue 0R0-0 charge T+0",
+   "w": 1024,
+   "h": 48
+  },
+  {
+   "what": "g S21/2 · queue 0R1-0 charge T+0",
+   "w": 1024,
+   "h": 48
+  },
+  {
+   "what": "g S30/4 · queue 0R2-0 charge T+0",
+   "w": 1024,
+   "h": 48
+  },
+  {
+   "what": "g M1 (mobile)1/2 · queue 0R3-0 c",
+   "w": 1024,
+   "h": 48
+  },
+  {
+   "what": "tr S1",
+   "w": 1024,
+   "h": 44
+  },
+  {
+   "what": "tr S2",
+   "w": 1024,
+   "h": 44
+  },
+  {
+   "what": "tr S3",
+   "w": 1024,
+   "h": 44
+  },
+  {
+   "what": "tr M1",
+   "w": 1024,
+   "h": 44
+  },
+  {
+   "what": "button[button] Pause",
+   "w": 96,
+   "h": 44
+  },
+  {
+   "what": "input[number] Simulation speed",
+   "w": 64,
+   "h": 44
+  },
+  {
+   "what": "button[button] 0 alerts",
+   "w": 107,
+   "h": 44
+  },
+  {
+   "what": "button[button] Switch to light theme",
+   "w": 46,
+   "h": 44
+  },
+  {
+   "what": "button[button] Add task",
+   "w": 114,
+   "h": 44
+  },
+  {
+   "what": "button[button] Layers",
+   "w": 100,
+   "h": 44
+  },
+  {
+   "what": "button[button] Panel size: half. Tap to change, drag to resize.",
+   "w": 66,
+   "h": 44
+  },
+  {
+   "what": "button[button] Fleet13",
+   "w": 183.2,
+   "h": 44
+  },
+  {
+   "what": "button[button] Tasks40",
+   "w": 183.2,
+   "h": 44
+  },
+  {
+   "what": "button[button] Energy",
+   "w": 183.2,
+   "h": 44
+  },
+  {
+   "what": "button[button] Replans1",
+   "w": 183.2,
+   "h": 44
+  },
+  {
+   "what": "button[button] Mission",
+   "w": 183.2,
+   "h": 44
+  },
+  {
+   "what": "button[button] T002",
+   "w": 44,
+   "h": 44
+  },
+  {
+   "what": "button[button] Pause",
+   "w": 96,
+   "h": 44
+  },
+  {
+   "what": "input[number] Simulation speed",
+   "w": 64,
+   "h": 44
+  },
+  {
+   "what": "button[button] 0 alerts",
+   "w": 107,
+   "h": 44
+  },
+  {
+   "what": "button[button] Switch to light theme",
+   "w": 46,
+   "h": 44
+  },
+  {
+   "what": "button[button] Add task",
+   "w": 114,
+   "h": 44
+  },
+  {
+   "what": "button[button] Layers",
+   "w": 100,
+   "h": 44
+  },
+  {
+   "what": "button[button] Panel size: half. Tap to change, drag to resize.",
+   "w": 66,
+   "h": 44
+  },
+  {
+   "what": "button[button] Fleet13",
+   "w": 183.2,
+   "h": 44
+  },
+  {
+   "what": "button[button] Tasks40",
+   "w": 183.2,
+   "h": 44
+  },
+  {
+   "what": "button[button] Energy",
+   "w": 183.2,
+   "h": 44
+  },
+  {
+   "what": "button[button] Replans1",
+   "w": 183.2,
+   "h": 44
+  },
+  {
+   "what": "button[button] Mission",
+   "w": 183.2,
+   "h": 44
+  },
+  {
+   "what": "tr HEAVY-03, HEAVY-07, HEAVY-11, ",
+   "w": 1024,
+   "h": 48.6
+  },
+  {
+   "what": "button[button] Pause",
+   "w": 96,
+   "h": 44
+  },
+  {
+   "what": "input[number] Simulation speed",
+   "w": 64,
+   "h": 44
+  },
+  {
+   "what": "button[button] 0 alerts",
+   "w": 107,
+   "h": 44
+  },
+  {
+   "what": "button[button] Switch to light theme",
+   "w": 46,
+   "h": 44
+  },
+  {
+   "what": "button[button] Add task",
+   "w": 114,
+   "h": 44
+  },
+  {
+   "what": "button[button] Layers",
+   "w": 100,
+   "h": 44
+  },
+  {
+   "what": "button[button] Ground",
+   "w": 103,
+   "h": 44
+  },
+  {
+   "what": "button[button] Close course",
+   "w": 46,
+   "h": 44
+  },
+  {
+   "what": "tr 1T000do task––",
+   "w": 399,
+   "h": 44
+  },
+  {
+   "what": "tr 2T013do task––",
+   "w": 399,
+   "h": 44
+  },
+  {
+   "what": "tr 3S1charge stopT+00:31:10–",
+   "w": 399,
+   "h": 44
+  },
+  {
+   "what": "button[button] Panel size: half. Tap to change, drag to resize.",
+   "w": 66,
+   "h": 44
+  },
+  {
+   "what": "button[button] Fleet13",
+   "w": 103.2,
+   "h": 44
+  },
+  {
+   "what": "button[button] Tasks40",
+   "w": 103.2,
+   "h": 44
+  },
+  {
+   "what": "button[button] Energy",
+   "w": 103.2,
+   "h": 44
+  },
+  {
+   "what": "button[button] Replans1",
+   "w": 103.2,
+   "h": 44
+  },
+  {
+   "what": "button[button] Mission",
+   "w": 103.2,
+   "h": 44
+  },
+  {
+   "what": "button[button] UAV",
+   "w": 44,
+   "h": 44
+  },
+  {
+   "what": "button[button] SoC",
+   "w": 44,
+   "h": 44
+  },
+  {
+   "what": "tr SCOUT-01",
+   "w": 624,
+   "h": 45
+  },
+  {
+   "what": "button[button] SCOUT-01",
+   "w": 71,
+   "h": 44
+  },
+  {
+   "what": "tr VTOL-02",
+   "w": 624,
+   "h": 45
+  },
+  {
+   "what": "button[button] VTOL-02",
+   "w": 62,
+   "h": 44
+  },
+  {
+   "what": "tr HEAVY-03",
+   "w": 624,
+   "h": 45
+  },
+  {
+   "what": "button[button] HEAVY-03",
+   "w": 67,
+   "h": 44
+  },
+  {
+   "what": "tr RELAY-04",
+   "w": 624,
+   "h": 45
+  },
+  {
+   "what": "button[button] RELAY-04",
+   "w": 67,
+   "h": 44
+  },
+  {
+   "what": "tr SCOUT-05",
+   "w": 624,
+   "h": 45
+  },
+  {
+   "what": "button[button] SCOUT-05",
+   "w": 72,
+   "h": 44
+  },
+  {
+   "what": "tr VTOL-06",
+   "w": 624,
+   "h": 45
+  },
+  {
+   "what": "button[button] VTOL-06",
+   "w": 62,
+   "h": 44
+  },
+  {
+   "what": "tr HEAVY-07",
+   "w": 624,
+   "h": 45
+  },
+  {
+   "what": "button[button] HEAVY-07",
+   "w": 67,
+   "h": 44
+  },
+  {
+   "what": "tr RELAY-08",
+   "w": 624,
+   "h": 45
+  },
+  {
+   "what": "button[button] RELAY-08",
+   "w": 66,
+   "h": 44
+  },
+  {
+   "what": "tr SCOUT-09",
+   "w": 624,
+   "h": 45
+  },
+  {
+   "what": "button[button] SCOUT-09",
+   "w": 72,
+   "h": 44
+  },
+  {
+   "what": "tr VTOL-10",
+   "w": 624,
+   "h": 45
+  },
+  {
+   "what": "button[button] VTOL-10",
+   "w": 61,
+   "h": 44
+  },
+  {
+   "what": "tr HEAVY-11",
+   "w": 624,
+   "h": 45
+  },
+  {
+   "what": "button[button] HEAVY-11",
+   "w": 65,
+   "h": 44
+  },
+  {
+   "what": "tr RELAY-12",
+   "w": 624,
+   "h": 45
+  },
+  {
+   "what": "button[button] RELAY-12",
+   "w": 65,
+   "h": 44
+  },
+  {
+   "what": "tr SCOUT-13",
+   "w": 624,
+   "h": 45
+  },
+  {
+   "what": "button[button] SCOUT-13",
+   "w": 71,
+   "h": 44
+  },
+  {
+   "what": "button[button] Pause",
+   "w": 96,
+   "h": 44
+  },
+  {
+   "what": "input[number] Simulation speed",
+   "w": 64,
+   "h": 44
+  },
+  {
+   "what": "button[button] 0 alerts",
+   "w": 107,
+   "h": 44
+  },
+  {
+   "what": "button[button] Switch to light theme",
+   "w": 46,
+   "h": 44
+  },
+  {
+   "what": "button[button] Add task",
+   "w": 114,
+   "h": 44
+  },
+  {
+   "what": "button[button] Layers",
+   "w": 100,
+   "h": 44
+  },
+  {
+   "what": "input[checkbox] ",
+   "w": 44,
+   "h": 44
+  },
+  {
+   "what": "input[checkbox] ",
+   "w": 44,
+   "h": 44
+  },
+  {
+   "what": "input[checkbox] ",
+   "w": 44,
+   "h": 44
+  },
+  {
+   "what": "input[checkbox] ",
+   "w": 44,
+   "h": 44
+  },
+  {
+   "what": "input[checkbox] ",
+   "w": 44,
+   "h": 44
+  },
+  {
+   "what": "input[checkbox] ",
+   "w": 44,
+   "h": 44
+  },
+  {
+   "what": "input[checkbox] ",
+   "w": 44,
+   "h": 44
+  },
+  {
+   "what": "input[checkbox] ",
+   "w": 44,
+   "h": 44
+  },
+  {
+   "what": "input[checkbox] ",
+   "w": 44,
+   "h": 44
+  },
+  {
+   "what": "input[checkbox] ",
+   "w": 44,
+   "h": 44
+  },
+  {
+   "what": "input[checkbox] ",
+   "w": 44,
+   "h": 44
+  },
+  {
+   "what": "input[checkbox] ",
+   "w": 44,
+   "h": 44
+  },
+  {
+   "what": "button[button] Panel size: half. Tap to change, drag to resize.",
+   "w": 66,
+   "h": 44
+  },
+  {
+   "what": "button[button] Fleet13",
+   "w": 183.2,
+   "h": 44
+  },
+  {
+   "what": "button[button] Tasks40",
+   "w": 183.2,
+   "h": 44
+  },
+  {
+   "what": "button[button] Energy",
+   "w": 183.2,
+   "h": 44
+  },
+  {
+   "what": "button[button] Replans1",
+   "w": 183.2,
+   "h": 44
+  },
+  {
+   "what": "button[button] Mission",
+   "w": 183.2,
+   "h": 44
+  },
+  {
+   "what": "button[button] UAV",
+   "w": 44,
+   "h": 44
+  },
+  {
+   "what": "button[button] SoC",
+   "w": 44,
+   "h": 44
+  },
+  {
+   "what": "tr SCOUT-01",
+   "w": 1024,
+   "h": 45
+  },
+  {
+   "what": "button[button] SCOUT-01",
+   "w": 71,
+   "h": 44
+  },
+  {
+   "what": "tr VTOL-02",
+   "w": 1024,
+   "h": 45
+  },
+  {
+   "what": "button[button] VTOL-02",
+   "w": 62,
+   "h": 44
+  },
+  {
+   "what": "tr HEAVY-03",
+   "w": 1024,
+   "h": 45
+  },
+  {
+   "what": "button[button] HEAVY-03",
+   "w": 67,
+   "h": 44
+  },
+  {
+   "what": "tr RELAY-04",
+   "w": 1024,
+   "h": 45
+  },
+  {
+   "what": "button[button] RELAY-04",
+   "w": 67,
+   "h": 44
+  },
+  {
+   "what": "tr SCOUT-05",
+   "w": 1024,
+   "h": 45
+  },
+  {
+   "what": "button[button] SCOUT-05",
+   "w": 72,
+   "h": 44
+  },
+  {
+   "what": "tr VTOL-06",
+   "w": 1024,
+   "h": 45
+  },
+  {
+   "what": "button[button] VTOL-06",
+   "w": 62,
+   "h": 44
+  },
+  {
+   "what": "tr HEAVY-07",
+   "w": 1024,
+   "h": 45
+  },
+  {
+   "what": "button[button] HEAVY-07",
+   "w": 67,
+   "h": 44
+  },
+  {
+   "what": "tr RELAY-08",
+   "w": 1024,
+   "h": 45
+  },
+  {
+   "what": "button[button] RELAY-08",
+   "w": 66,
+   "h": 44
+  },
+  {
+   "what": "tr SCOUT-09",
+   "w": 1024,
+   "h": 45
+  },
+  {
+   "what": "button[button] SCOUT-09",
+   "w": 72,
+   "h": 44
+  },
+  {
+   "what": "tr VTOL-10",
+   "w": 1024,
+   "h": 45
+  },
+  {
+   "what": "button[button] VTOL-10",
+   "w": 61,
+   "h": 44
+  },
+  {
+   "what": "tr HEAVY-11",
+   "w": 1024,
+   "h": 45
+  },
+  {
+   "what": "button[button] HEAVY-11",
+   "w": 65,
+   "h": 44
+  },
+  {
+   "what": "tr RELAY-12",
+   "w": 1024,
+   "h": 45
+  },
+  {
+   "what": "button[button] RELAY-12",
+   "w": 65,
+   "h": 44
+  },
+  {
+   "what": "tr SCOUT-13",
+   "w": 1024,
+   "h": 45
+  },
+  {
+   "what": "button[button] SCOUT-13",
+   "w": 71,
+   "h": 44
+  },
+  {
+   "what": "button[button] Pause",
+   "w": 96,
+   "h": 44
+  },
+  {
+   "what": "input[number] Simulation speed",
+   "w": 64,
+   "h": 44
+  },
+  {
+   "what": "button[button] 0 alerts",
+   "w": 107,
+   "h": 44
+  },
+  {
+   "what": "button[button] Switch to light theme",
+   "w": 46,
+   "h": 44
+  },
+  {
+   "what": "button[button] Tap the map to place the task",
+   "w": 264,
+   "h": 44
+  },
+  {
+   "what": "button[button] Layers",
+   "w": 100,
+   "h": 44
+  },
+  {
+   "what": "button[button] Tap the map",
+   "w": 140,
+   "h": 44
+  },
+  {
+   "what": "button[button] Close new task",
+   "w": 46,
+   "h": 44
+  },
+  {
+   "what": "select ASSESSCONFIRMDELIVERYSARSURVEY",
+   "w": 183.5,
+   "h": 44
+  },
+  {
+   "what": "input[number] ",
+   "w": 183.5,
+   "h": 44
+  },
+  {
+   "what": "input ",
+   "w": 183.5,
+   "h": 44
+  },
+  {
+   "what": "input ",
+   "w": 183.5,
+   "h": 44
+  },
+  {
+   "what": "button[submit] Add task",
+   "w": 183.5,
+   "h": 44
+  },
+  {
+   "what": "button[button] Panel size: half. Tap to change, drag to resize.",
+   "w": 66,
+   "h": 44
+  },
+  {
+   "what": "button[button] Fleet13",
+   "w": 103.2,
+   "h": 44
+  },
+  {
+   "what": "button[button] Tasks40",
+   "w": 103.2,
+   "h": 44
+  },
+  {
+   "what": "button[button] Energy",
+   "w": 103.2,
+   "h": 44
+  },
+  {
+   "what": "button[button] Replans1",
+   "w": 103.2,
+   "h": 44
+  },
+  {
+   "what": "button[button] Mission",
+   "w": 103.2,
+   "h": 44
+  },
+  {
+   "what": "button[button] UAV",
+   "w": 44,
+   "h": 44
+  },
+  {
+   "what": "button[button] SoC",
+   "w": 44,
+   "h": 44
+  },
+  {
+   "what": "tr SCOUT-01",
+   "w": 624,
+   "h": 45
+  },
+  {
+   "what": "button[button] SCOUT-01",
+   "w": 71,
+   "h": 44
+  },
+  {
+   "what": "tr VTOL-02",
+   "w": 624,
+   "h": 45
+  },
+  {
+   "what": "button[button] VTOL-02",
+   "w": 62,
+   "h": 44
+  },
+  {
+   "what": "tr HEAVY-03",
+   "w": 624,
+   "h": 45
+  },
+  {
+   "what": "button[button] HEAVY-03",
+   "w": 67,
+   "h": 44
+  },
+  {
+   "what": "tr RELAY-04",
+   "w": 624,
+   "h": 45
+  },
+  {
+   "what": "button[button] RELAY-04",
+   "w": 67,
+   "h": 44
+  },
+  {
+   "what": "tr SCOUT-05",
+   "w": 624,
+   "h": 45
+  },
+  {
+   "what": "button[button] SCOUT-05",
+   "w": 72,
+   "h": 44
+  },
+  {
+   "what": "tr VTOL-06",
+   "w": 624,
+   "h": 45
+  },
+  {
+   "what": "button[button] VTOL-06",
+   "w": 62,
+   "h": 44
+  },
+  {
+   "what": "tr HEAVY-07",
+   "w": 624,
+   "h": 45
+  },
+  {
+   "what": "button[button] HEAVY-07",
+   "w": 67,
+   "h": 44
+  },
+  {
+   "what": "tr RELAY-08",
+   "w": 624,
+   "h": 45
+  },
+  {
+   "what": "button[button] RELAY-08",
+   "w": 66,
+   "h": 44
+  },
+  {
+   "what": "tr SCOUT-09",
+   "w": 624,
+   "h": 45
+  },
+  {
+   "what": "button[button] SCOUT-09",
+   "w": 72,
+   "h": 44
+  },
+  {
+   "what": "tr VTOL-10",
+   "w": 624,
+   "h": 45
+  },
+  {
+   "what": "button[button] VTOL-10",
+   "w": 61,
+   "h": 44
+  },
+  {
+   "what": "tr HEAVY-11",
+   "w": 624,
+   "h": 45
+  },
+  {
+   "what": "button[button] HEAVY-11",
+   "w": 65,
+   "h": 44
+  },
+  {
+   "what": "tr RELAY-12",
+   "w": 624,
+   "h": 45
+  },
+  {
+   "what": "button[button] RELAY-12",
+   "w": 65,
+   "h": 44
+  },
+  {
+   "what": "tr SCOUT-13",
+   "w": 624,
+   "h": 45
+  },
+  {
+   "what": "button[button] SCOUT-13",
+   "w": 71,
+   "h": 44
+  }
+ ]
+}

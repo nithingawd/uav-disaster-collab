@@ -948,6 +948,9 @@ dl.facts dd {
   height: var(--z-hit);
   margin: 0;
 }
+:root[data-device="tablet"] .group {
+  gap: var(--s-4);
+}
 :root[data-device="tablet"] .rowbtn {
   min-height: var(--z-hit);
   min-width: var(--z-hit);

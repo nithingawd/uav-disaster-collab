@@ -17,8 +17,8 @@ export function useDeviceClass(): void {
   }, []);
 }
 
-export const SNAPS = ["peek", "half", "full"] as const;
-export type Snap = (typeof SNAPS)[number];
+const SNAPS = ["peek", "half", "full"] as const;
+type Snap = (typeof SNAPS)[number];
 const SNAP_LABEL: Record<Snap, string> = { peek: "tabs only", half: "half", full: "full" };
 
 /** Nearest snap for a dragged sheet height, as a share of the viewport height. */
@@ -37,9 +37,12 @@ export function OperationsSheet({ children }: { children: ReactNode }) {
     drag.current = null;
     if (!d || !el) return;
     el.parentElement?.style.removeProperty("--sheet");
-    if (!d.moved) setSnap(SNAPS[(SNAPS.indexOf(snap) + 1) % SNAPS.length]!);
-    else setSnap(snapFor((d.h + d.y - y) / window.innerHeight));
+    // A tap cycles in onClick: changing the layout here would send the tap's click to
+    // whatever slides under the finger (a fleet row).
+    dragged.current = d.moved;
+    if (d.moved) setSnap(snapFor((d.h + d.y - y) / window.innerHeight));
   };
+  const dragged = useRef(false);
   return (
     <section className="side sheet" aria-label="Operations" data-snap={snap} ref={ref}>
       <button
@@ -49,6 +52,7 @@ export function OperationsSheet({ children }: { children: ReactNode }) {
         aria-label={`Panel size: ${SNAP_LABEL[snap]}. Tap to change, drag to resize.`}
         onPointerDown={(e) => {
           e.currentTarget.setPointerCapture(e.pointerId);
+          dragged.current = false;
           drag.current = { y: e.clientY, h: ref.current?.offsetHeight ?? 0, moved: false };
         }}
         onPointerMove={(e) => {
@@ -63,11 +67,10 @@ export function OperationsSheet({ children }: { children: ReactNode }) {
         }}
         onPointerUp={(e) => end(e.clientY)}
         onPointerCancel={(e) => end(e.clientY)}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" || e.key === " ") {
-            e.preventDefault();
-            setSnap(SNAPS[(SNAPS.indexOf(snap) + 1) % SNAPS.length]!);
-          }
+        onClick={() => {
+          // taps and Enter/Space cycle; the click that may follow a drag does not
+          if (!dragged.current) setSnap(SNAPS[(SNAPS.indexOf(snap) + 1) % SNAPS.length]!);
+          dragged.current = false;
         }}
       >
         <Icon name="resize" />
