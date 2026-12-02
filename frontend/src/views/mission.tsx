@@ -1,7 +1,7 @@
 // Replans (plan diff with reason notes beside the changed rows) and mission (KPIs, comm
 // components, event log with jump-to-event in replay).
 import type { State } from "../api/client";
-import { select } from "../state/store";
+import { missionEvents, select, useConsole } from "../state/store";
 import { control } from "./control";
 import { fmt, met } from "./format";
 
@@ -25,39 +25,51 @@ export function ReplansView({ state }: { state: State }) {
           <p>Each replanning cycle appears here with what changed and why.</p>
         </div>
       ) : (
-        rounds.map((r) => (
-          <article key={`${r.t}-${r.kind}`} className="replan">
-            <div className="replan-head">
-              <b>{met(r.t)}</b>
-              <span>{r.kind.toLowerCase().replaceAll("_", " ")}</span>
-              {r.escalated && <span className="state-caution">escalated to full</span>}
-              <span className="faint">{fmt(r.latency_s, 2)} s</span>
-            </div>
-            {r.changes.length === 0 ? (
-              <p className="faint">No assignment changed.</p>
-            ) : (
-              <div className="replan-changes">
-                {r.changes.map((c, i) => (
-                  <div key={c.task_id} style={{ display: "contents" }}>
-                    <button
-                      type="button"
-                      className="rowbtn"
-                      onClick={() => select({ kind: "task", id: c.task_id })}
-                    >
-                      {c.task_id}
-                    </button>
-                    <span>
-                      {c.before ?? "unassigned"} → {c.after ?? "unassigned"}
-                    </span>
-                    <span className="note">
-                      {i === 0 ? r.reasons.map((x) => REASON[x] ?? x.toLowerCase()).join("; ") : ""}
-                    </span>
-                  </div>
-                ))}
+        rounds.map((r) => {
+          // Task reassignments, then charge-stop moves ("SCOUT-05 charge S1 → B1");
+          // the reason note sits beside the first row.
+          const rows = [
+            ...r.changes.map((c) => ({
+              key: `task-${c.task_id}`,
+              sel: { kind: "task" as const, id: c.task_id },
+              text: `${c.before ?? "unassigned"} → ${c.after ?? "unassigned"}`,
+            })),
+            ...(r.charge_changes ?? []).map((c) => ({
+              key: `charge-${c.uav_id}`,
+              sel: { kind: "uav" as const, id: c.uav_id },
+              text: `charge ${c.before ?? "none"} → ${c.after ?? "none"}`,
+            })),
+          ];
+          return (
+            <article key={`${r.t}-${r.kind}`} className="replan">
+              <div className="replan-head">
+                <b>{met(r.t)}</b>
+                <span>{r.kind.toLowerCase().replaceAll("_", " ")}</span>
+                {r.escalated && <span className="state-caution">escalated to full</span>}
+                <span className="faint">{fmt(r.latency_s, 2)} s</span>
               </div>
-            )}
-          </article>
-        ))
+              {rows.length === 0 ? (
+                <p className="faint">No assignment or charge stop changed.</p>
+              ) : (
+                <div className="replan-changes">
+                  {rows.map((c, i) => (
+                    <div key={c.key} style={{ display: "contents" }}>
+                      <button type="button" className="rowbtn" onClick={() => select(c.sel)}>
+                        {c.sel.id}
+                      </button>
+                      <span>{c.text}</span>
+                      <span className="note">
+                        {i === 0
+                          ? r.reasons.map((x) => REASON[x] ?? x.toLowerCase()).join("; ")
+                          : ""}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </article>
+          );
+        })
       )}
     </section>
   );
@@ -74,7 +86,8 @@ const KPI_LABEL: Record<string, string> = {
 
 export function MissionView({ state }: { state: State }) {
   const replay = state.mode === "replay";
-  const events = [...state.events].reverse();
+  // Replay: the whole run's log, so Jump reaches events past the stream's recent tail.
+  const events = [...useConsole(missionEvents)].reverse();
   return (
     <section aria-label="Mission" data-testid="mission-view">
       <dl className="facts">

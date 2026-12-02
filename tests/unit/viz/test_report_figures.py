@@ -221,3 +221,20 @@ def test_soc_traces_split_by_class_above_thirteen_uavs():
     classes = {u: u.split("-")[0] for u in ticks["uav_id"]}
     assert len(plots.plot_soc_traces(ticks, None, classes).axes) == 2
     assert len(plots.plot_soc_traces(ticks.iloc[:39], None, classes).axes) == 1  # 13 UAVs
+
+
+def test_reserve_floors_from_config_match_the_engine(tmp_path):
+    """Old runs without ``per_uav.reserve_floor_wh`` get the same floors from config.yaml."""
+    from pathlib import Path
+
+    from uavsim.core.config import load_config
+    from uavsim.sim.runner import run, with_overrides
+
+    root = Path(__file__).resolve().parents[3]
+    cfg = with_overrides(
+        load_config(root / "configs/default.yaml", root), "greedy_nearest", duration_s=5.0
+    )
+    res = run(cfg, out_dir=tmp_path)
+    per_uav = json.loads((res.run_dir / "summary.json").read_text())["per_uav"]
+    floors = plots.config_reserve_floors(res.run_dir / "config.yaml", per_uav)
+    assert floors == pytest.approx({u: d["reserve_floor_wh"] for u, d in per_uav.items()})

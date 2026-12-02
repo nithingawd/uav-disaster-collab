@@ -136,6 +136,14 @@ class PlanChange(_Model):
     after: str | None
 
 
+class ChargeChange(_Model):
+    """A UAV's next charge/swap station before and after a replan (None: no stop planned)."""
+
+    uav_id: str
+    before: str | None
+    after: str | None
+
+
 class ReplanDiff(_Model):
     """What one replanning cycle changed (plan-diff view)."""
 
@@ -145,6 +153,7 @@ class ReplanDiff(_Model):
     latency_s: float
     reasons: list[str]
     changes: list[PlanChange]
+    charge_changes: list[ChargeChange] = Field(default_factory=list)
 
 
 class Group(_Model):

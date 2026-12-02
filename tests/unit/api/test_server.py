@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from uavsim.api import schemas as sch
 from uavsim.api.fixtures import FIXTURES, fixture
 from uavsim.api.server import create_app, openapi_schema
-from uavsim.api.sim_control import MAX_CHECKPOINTS, REPLAY_SPEED, SimSession
+from uavsim.api.sim_control import MAX_CHECKPOINTS, REPLAY_SPEED, SimSession, met, reserve_text
 from uavsim.api.stream import Differ, build_state
 from uavsim.core.config import load_config
 from uavsim.sim.runner import run, with_overrides
@@ -237,3 +237,43 @@ def test_openapi_has_every_endpoint_and_stream_types(client):
     ):
         assert p in paths
     assert {"Delta", "State", "WorldStatic"} <= set(doc["components"]["schemas"])
+
+
+def test_replans_record_charge_stop_changes():
+    """Operator task 3: which UAV's charge stop a replan moved, not only task owners."""
+    s = SimSession(_cfg())
+    s.advance_to(300.0)
+    changes = [c for r in s.replans for c in r.charge_changes]
+    assert changes, "the default scenario books a charge stop by T+5 min"
+    assert all(c.before != c.after and c.uav_id in s.engine.agents for c in changes)
+
+
+def test_reserve_risk_is_raised_before_the_reserve_is_breached():
+    s = SimSession(_cfg())
+    s.advance_to(5.0)
+    a = next(x for x in s.engine._order if x.alive)
+    reserve = s.reserve_wh(a.id)
+    a.battery.soc_wh = reserve + 0.05 * a.uav.spec.battery_wh  # inside the 10 % margin
+    s.step()
+    alert = next(x for x in s.alerts.listing() if x.kind == "reserve_risk" and x.subject == a.id)
+    assert "Wh over reserve" in alert.message or "under the" in alert.message
+    assert a.id not in alert.message and "!" not in alert.message  # body never repeats the title
+
+
+def test_reserve_text_and_met():
+    assert met(2100.0) == "T+00:35:00"
+    assert reserve_text(50, 44, 46, "B1") == ("Margin 6 Wh over reserve", "Return planned to B1.")
+    assert reserve_text(60, 44, 30, None)[0] == "Plan ends at 30 Wh, under the 44 Wh reserve"
+    assert reserve_text(40, 44, None, None) == (
+        "4 Wh below reserve",
+        "No charge stop planned. Ground it.",
+    )
+
+
+@pytest.mark.parametrize("name", ["nominal", "stress_40", "stations_busy"])
+def test_fixture_alerts_match_their_data(name):
+    st = fixture(name)
+    open_crit = {k.id for k in st.tasks if k.priority >= 5 and k.status == "PENDING"}
+    assert {a.subject for a in st.alerts if a.kind == "critical_unassigned"} == open_crit
+    below = {u.id for u in st.uavs if u.alive and u.soc_wh < u.reserve_wh}
+    assert below <= {a.subject for a in st.alerts if a.kind == "reserve_risk"}

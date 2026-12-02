@@ -731,6 +731,26 @@ def latest_runs(variant_dir: Path) -> dict[int, Path]:
     return out
 
 
+def config_reserve_floors(cfg_path: Path, per_uav: Mapping[str, Any]) -> dict[str, float]:
+    """Reserve floors from a run's ``config.yaml``, for runs that predate
+    ``per_uav.reserve_floor_wh``: battery floor plus the reserve's fixed part, the formula of
+    ``agents.reflexes.reserve_floor_wh``, per UAV class (``per_uav.cls``)."""
+    from uavsim.core.config import load_config, load_uav_specs
+    from uavsim.energy.battery import BatteryModel
+    from uavsim.energy.manager import make_reserve_policy
+
+    cfg = load_config(cfg_path)
+    specs = load_uav_specs(cfg.uav_specs_file)
+    reserve = make_reserve_policy(cfg.energy)
+    out: dict[str, float] = {}
+    for uid, d in per_uav.items():
+        spec = specs.get(str(d.get("cls")))
+        if spec is not None:
+            bm = BatteryModel.from_spec(spec, cfg.energy.usable_fraction)
+            out[uid] = bm.floor_wh + reserve.reserve_wh(bm, 0.0)
+    return out
+
+
 def save_report_figures(exp_dir: Path, out_dir: Path | None = None, seed: int = 1) -> list[Path]:
     """All report figures for an experiment directory (``results.csv`` and ``runs/``), each
     as vector PDF and 300 dpi PNG.
@@ -763,6 +783,8 @@ def save_report_figures(exp_dir: Path, out_dir: Path | None = None, seed: int = 
         ticks = pd.read_parquet(r / "ticks.parquet")
         per_uav = json.loads((r / "summary.json").read_text()).get("per_uav", {})
         floors = {u: d["reserve_floor_wh"] for u, d in per_uav.items() if "reserve_floor_wh" in d}
+        if not floors and (r / "config.yaml").is_file():
+            floors = config_reserve_floors(r / "config.yaml", per_uav)
         classes = {u: d["cls"] for u, d in per_uav.items() if "cls" in d}
         figs[f"soc_{vdir.name}_s{seed}"] = plot_soc_traces(ticks, floors, classes)
         figs[f"activity_{vdir.name}_s{seed}"] = plot_activity_gantt(ticks)

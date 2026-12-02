@@ -17,6 +17,7 @@ export type TaskCreate = S["TaskCreate"];
 export type SimControl = S["SimControl"];
 export type Plan = S["Plan"];
 export type UavPlan = S["UavPlan"];
+export type LogEvent = S["LogEvent"];
 
 /** `?api=` (localhost only) lets `uavsim replay --export` point a built console at its own API. */
 export function apiOverride(search: string): string | null {
