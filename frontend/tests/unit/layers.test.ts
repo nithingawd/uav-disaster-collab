@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { State, WorldStatic } from "../../src/api/client";
-import { buildLayers, pickedSelection } from "../../src/map/layers";
+import { buildLayers, courseLegs, pickedSelection } from "../../src/map/layers";
 import { LAYERS, type LayerId } from "../../src/state/store";
 import nominal from "./fixtures/nominal.json";
 
@@ -94,5 +94,64 @@ describe("course", () => {
     expect(ids).toEqual(expect.arrayContaining(["course", "course-controls", "course-numbers"]));
     const nums = layers.find((l) => l.id === "course-numbers")!.props.data as { n: number }[];
     expect(nums.map((k) => k.n)).toEqual(nums.map((_, i) => i + 1));
+  });
+});
+
+describe("performance and course legs", () => {
+  const input = {
+    state,
+    world,
+    on: all,
+    sel: null,
+    theme: "dark" as const,
+    plan: null,
+    stale: false,
+  };
+  it("keeps static layer data refs stable across ticks (no re-tessellation)", () => {
+    const a = buildLayers(input).find((l) => l.id === "buildings")!;
+    const b = buildLayers({ ...input, state: { ...state } }).find((l) => l.id === "buildings")!;
+    expect(b.props.data).toBe(a.props.data);
+  });
+
+  it("joins the course to its controls when the route stops short", () => {
+    expect(
+      courseLegs(
+        [0, 0],
+        [],
+        [
+          [10, 10],
+          [20, 20],
+        ],
+      ),
+    ).toEqual([
+      [0, 0],
+      [10, 10],
+      [20, 20],
+    ]);
+    expect(
+      courseLegs(
+        [0, 0],
+        [
+          [5, 5],
+          [20, 20],
+        ],
+        [[20, 20]],
+      ),
+    ).toEqual([
+      [0, 0],
+      [5, 5],
+      [20, 20],
+    ]);
+  });
+
+  it("labels grounded UAVs GND and reserve-risk UAVs with their reserve", () => {
+    const u0 = state.uavs[0]!;
+    const grounded = { ...u0, id: "G", grounded: true };
+    const risky = { ...u0, id: "R", soc_wh: u0.reserve_wh + 1 };
+    const s2 = { ...state, uavs: [grounded, risky] };
+    const layer = buildLayers({ ...input, state: s2 }).find((l) => l.id === "labels")!;
+    const texts = (layer.props.data as { text: string }[]).map((l) => l.text);
+    expect(texts.find((t) => t.includes("GND"))).toMatch(/GND$/);
+    expect(texts).toContainEqual(expect.stringMatching(/^R \d+% · res \d+%$/));
   });
 });

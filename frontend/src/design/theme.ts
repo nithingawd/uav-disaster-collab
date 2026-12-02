@@ -8,6 +8,12 @@ export type RGBA = [number, number, number, number];
 
 export const THEMES = Object.keys(tokens.theme) as ThemeName[];
 export const MAP = tokens.size.map;
+/** Unitless map geometry (ratios, metres per m/s, fit widths); not scaled on the wall. */
+export const MAP_GEO = tokens.size["map-geometry"];
+/** Energy timeline SVG geometry per device class, and its axis ticks in minutes. */
+export const ENERGY = tokens.size.energy;
+/** Open alerts shown before the "+N more" line, per layout. */
+export const ALERTS_VISIBLE = tokens.size["alerts-visible"];
 /** Wall display: the viewport width it starts at, and its map sizes at that width. */
 export const WALL_MIN_PX = parseInt(tokens.size.wall["min-width"]);
 

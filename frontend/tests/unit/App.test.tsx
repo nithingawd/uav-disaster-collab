@@ -98,4 +98,65 @@ describe("App", () => {
     expect(groundCalls()).toHaveLength(1);
     expect(groundCalls()[0]![0].url).toContain(`/uavs/${base.uavs[0]!.id}/ground`);
   });
+
+  it("orders alerts danger first, newest first, and counts the rest on a pinned line", () => {
+    const a = (id: string, kind: State["alerts"][number]["kind"], t: number) => ({
+      id,
+      kind,
+      t,
+      subject: id,
+      message: "m",
+      acked: false,
+    });
+    load({
+      alerts: [
+        a("C1", "reserve_risk", 50),
+        a("D1", "uav_failure", 10),
+        a("D2", "station_offline", 40),
+        a("D3", "critical_unassigned", 20),
+        a("D4", "replan_failure", 5),
+      ],
+    });
+    render(<App autoConnect={false} />);
+    const alerts = screen.getByTestId("alerts");
+    const shown = within(alerts)
+      .getAllByRole("heading", { level: 3 })
+      .map((h) => h.textContent);
+    expect(shown).toEqual([
+      "Station offline: D2",
+      "Critical task unassigned: D3",
+      "UAV failure: D1",
+    ]);
+    const more = within(alerts).getByRole("button", { name: /\+2 more, oldest T\+00:00:05/ });
+    fireEvent.click(more);
+    expect(within(alerts).getAllByRole("heading", { level: 3 })).toHaveLength(5);
+    expect(screen.getByTestId("alert-announcer")).toHaveTextContent("Reserve at risk: C1");
+  });
+
+  it("moves focus with the selected tab on arrow keys", () => {
+    load();
+    render(<App autoConnect={false} />);
+    const fleet = screen.getByRole("tab", { name: /Fleet/ });
+    fleet.focus();
+    fireEvent.keyDown(fleet, { key: "ArrowRight" });
+    expect(screen.getByRole("tab", { name: /Tasks/ })).toHaveFocus();
+  });
+
+  it("sorts the fleet lowest SoC first and shows an empty state with no UAVs", () => {
+    load();
+    const { unmount } = render(<App autoConnect={false} />);
+    const ids = within(screen.getByTestId("fleet-view"))
+      .getAllByRole("row")
+      .slice(1)
+      .map((r) => r.getAttribute("data-uav"));
+    const alive = base.uavs.filter((u) => u.alive);
+    const lowest = [...alive].sort(
+      (x, y) => x.soc_wh / x.capacity_wh - y.soc_wh / y.capacity_wh,
+    )[0]!;
+    expect(ids[0]).toBe(lowest.id);
+    unmount();
+    load({ uavs: [] });
+    render(<App autoConnect={false} />);
+    expect(screen.getByTestId("fleet-view")).toHaveTextContent("No UAVs");
+  });
 });

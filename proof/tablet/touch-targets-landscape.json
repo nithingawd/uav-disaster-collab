@@ -3,13 +3,18 @@
   "width": 1024,
   "height": 768
  },
- "measured": 403,
+ "measured": 426,
  "under44": [],
  "min": {
   "w": 44,
   "h": 44
  },
  "boxes": [
+  {
+   "what": "button[button] 0 alerts",
+   "w": 107,
+   "h": 44
+  },
   {
    "what": "button[button] Pause",
    "w": 96,
@@ -18,11 +23,6 @@
   {
    "what": "input[number] Simulation speed",
    "w": 64,
-   "h": 44
-  },
-  {
-   "what": "button[button] 0 alerts",
-   "w": 107,
    "h": 44
   },
   {
@@ -38,6 +38,16 @@
   {
    "what": "button[button] Layers",
    "w": 100,
+   "h": 44
+  },
+  {
+   "what": "button[button] Zoom in",
+   "w": 44,
+   "h": 44
+  },
+  {
+   "what": "button[button] Zoom out",
+   "w": 44,
    "h": 44
   },
   {
@@ -77,27 +87,7 @@
   },
   {
    "what": "button[button] SoC",
-   "w": 44,
-   "h": 44
-  },
-  {
-   "what": "tr SCOUT-01",
-   "w": 1024,
-   "h": 45
-  },
-  {
-   "what": "button[button] SCOUT-01",
-   "w": 71,
-   "h": 44
-  },
-  {
-   "what": "tr VTOL-02",
-   "w": 1024,
-   "h": 45
-  },
-  {
-   "what": "button[button] VTOL-02",
-   "w": 62,
+   "w": 51,
    "h": 44
   },
   {
@@ -111,13 +101,13 @@
    "h": 44
   },
   {
-   "what": "tr RELAY-04",
+   "what": "tr VTOL-10",
    "w": 1024,
    "h": 45
   },
   {
-   "what": "button[button] RELAY-04",
-   "w": 67,
+   "what": "button[button] VTOL-10",
+   "w": 61,
    "h": 44
   },
   {
@@ -131,53 +121,13 @@
    "h": 44
   },
   {
-   "what": "tr VTOL-06",
+   "what": "tr RELAY-04",
    "w": 1024,
    "h": 45
   },
   {
-   "what": "button[button] VTOL-06",
-   "w": 62,
-   "h": 44
-  },
-  {
-   "what": "tr HEAVY-07",
-   "w": 1024,
-   "h": 45
-  },
-  {
-   "what": "button[button] HEAVY-07",
+   "what": "button[button] RELAY-04",
    "w": 67,
-   "h": 44
-  },
-  {
-   "what": "tr RELAY-08",
-   "w": 1024,
-   "h": 45
-  },
-  {
-   "what": "button[button] RELAY-08",
-   "w": 66,
-   "h": 44
-  },
-  {
-   "what": "tr SCOUT-09",
-   "w": 1024,
-   "h": 45
-  },
-  {
-   "what": "button[button] SCOUT-09",
-   "w": 72,
-   "h": 44
-  },
-  {
-   "what": "tr VTOL-10",
-   "w": 1024,
-   "h": 45
-  },
-  {
-   "what": "button[button] VTOL-10",
-   "w": 61,
    "h": 44
   },
   {
@@ -201,6 +151,16 @@
    "h": 44
   },
   {
+   "what": "tr RELAY-08",
+   "w": 1024,
+   "h": 45
+  },
+  {
+   "what": "button[button] RELAY-08",
+   "w": 66,
+   "h": 44
+  },
+  {
    "what": "tr SCOUT-13",
    "w": 1024,
    "h": 45
@@ -211,6 +171,61 @@
    "h": 44
   },
   {
+   "what": "tr HEAVY-07",
+   "w": 1024,
+   "h": 45
+  },
+  {
+   "what": "button[button] HEAVY-07",
+   "w": 67,
+   "h": 44
+  },
+  {
+   "what": "tr VTOL-02",
+   "w": 1024,
+   "h": 45
+  },
+  {
+   "what": "button[button] VTOL-02",
+   "w": 62,
+   "h": 44
+  },
+  {
+   "what": "tr SCOUT-01",
+   "w": 1024,
+   "h": 45
+  },
+  {
+   "what": "button[button] SCOUT-01",
+   "w": 71,
+   "h": 44
+  },
+  {
+   "what": "tr VTOL-06",
+   "w": 1024,
+   "h": 45
+  },
+  {
+   "what": "button[button] VTOL-06",
+   "w": 62,
+   "h": 44
+  },
+  {
+   "what": "tr SCOUT-09",
+   "w": 1024,
+   "h": 45
+  },
+  {
+   "what": "button[button] SCOUT-09",
+   "w": 72,
+   "h": 44
+  },
+  {
+   "what": "button[button] 0 alerts",
+   "w": 107,
+   "h": 44
+  },
+  {
    "what": "button[button] Pause",
    "w": 96,
    "h": 44
@@ -218,11 +233,6 @@
   {
    "what": "input[number] Simulation speed",
    "w": 64,
-   "h": 44
-  },
-  {
-   "what": "button[button] 0 alerts",
-   "w": 107,
    "h": 44
   },
   {
@@ -238,6 +248,16 @@
   {
    "what": "button[button] Layers",
    "w": 100,
+   "h": 44
+  },
+  {
+   "what": "button[button] Zoom in",
+   "w": 44,
+   "h": 44
+  },
+  {
+   "what": "button[button] Zoom out",
+   "w": 44,
    "h": 44
   },
   {
@@ -1076,6 +1096,11 @@
    "h": 44
   },
   {
+   "what": "button[button] 0 alerts",
+   "w": 107,
+   "h": 44
+  },
+  {
    "what": "button[button] Pause",
    "w": 96,
    "h": 44
@@ -1083,11 +1108,6 @@
   {
    "what": "input[number] Simulation speed",
    "w": 64,
-   "h": 44
-  },
-  {
-   "what": "button[button] 0 alerts",
-   "w": 107,
    "h": 44
   },
   {
@@ -1103,6 +1123,16 @@
   {
    "what": "button[button] Layers",
    "w": 100,
+   "h": 44
+  },
+  {
+   "what": "button[button] Zoom in",
+   "w": 44,
+   "h": 44
+  },
+  {
+   "what": "button[button] Zoom out",
+   "w": 44,
    "h": 44
   },
   {
@@ -1158,21 +1188,46 @@
   {
    "what": "tr S1",
    "w": 1024,
+   "h": 45
+  },
+  {
+   "what": "button[button] S1",
+   "w": 44,
    "h": 44
   },
   {
    "what": "tr S2",
    "w": 1024,
+   "h": 45
+  },
+  {
+   "what": "button[button] S2",
+   "w": 44,
    "h": 44
   },
   {
    "what": "tr S3",
    "w": 1024,
+   "h": 45
+  },
+  {
+   "what": "button[button] S3",
+   "w": 44,
    "h": 44
   },
   {
    "what": "tr M1",
    "w": 1024,
+   "h": 45
+  },
+  {
+   "what": "button[button] M1",
+   "w": 44,
+   "h": 44
+  },
+  {
+   "what": "button[button] 0 alerts",
+   "w": 107,
    "h": 44
   },
   {
@@ -1183,11 +1238,6 @@
   {
    "what": "input[number] Simulation speed",
    "w": 64,
-   "h": 44
-  },
-  {
-   "what": "button[button] 0 alerts",
-   "w": 107,
    "h": 44
   },
   {
@@ -1203,6 +1253,16 @@
   {
    "what": "button[button] Layers",
    "w": 100,
+   "h": 44
+  },
+  {
+   "what": "button[button] Zoom in",
+   "w": 44,
+   "h": 44
+  },
+  {
+   "what": "button[button] Zoom out",
+   "w": 44,
    "h": 44
   },
   {
@@ -1241,6 +1301,11 @@
    "h": 44
   },
   {
+   "what": "button[button] 0 alerts",
+   "w": 107,
+   "h": 44
+  },
+  {
    "what": "button[button] Pause",
    "w": 96,
    "h": 44
@@ -1248,11 +1313,6 @@
   {
    "what": "input[number] Simulation speed",
    "w": 64,
-   "h": 44
-  },
-  {
-   "what": "button[button] 0 alerts",
-   "w": 107,
    "h": 44
   },
   {
@@ -1268,6 +1328,16 @@
   {
    "what": "button[button] Layers",
    "w": 100,
+   "h": 44
+  },
+  {
+   "what": "button[button] Zoom in",
+   "w": 44,
+   "h": 44
+  },
+  {
+   "what": "button[button] Zoom out",
+   "w": 44,
    "h": 44
   },
   {
@@ -1306,6 +1376,11 @@
    "h": 48.6
   },
   {
+   "what": "button[button] 0 alerts",
+   "w": 107,
+   "h": 44
+  },
+  {
    "what": "button[button] Pause",
    "w": 96,
    "h": 44
@@ -1313,11 +1388,6 @@
   {
    "what": "input[number] Simulation speed",
    "w": 64,
-   "h": 44
-  },
-  {
-   "what": "button[button] 0 alerts",
-   "w": 107,
    "h": 44
   },
   {
@@ -1333,6 +1403,16 @@
   {
    "what": "button[button] Layers",
    "w": 100,
+   "h": 44
+  },
+  {
+   "what": "button[button] Zoom in",
+   "w": 44,
+   "h": 44
+  },
+  {
+   "what": "button[button] Zoom out",
+   "w": 44,
    "h": 44
   },
   {
@@ -1346,22 +1426,37 @@
    "h": 44
   },
   {
-   "what": "tr 1T000do task––",
-   "w": 399,
+   "what": "tr 1T002do task–––",
+   "w": 426,
+   "h": 45
+  },
+  {
+   "what": "button[button] T002",
+   "w": 44,
    "h": 44
   },
   {
-   "what": "tr 2T013do task––",
-   "w": 399,
+   "what": "tr 2T015do task–––",
+   "w": 426,
+   "h": 45
+  },
+  {
+   "what": "button[button] T015",
+   "w": 44,
    "h": 44
   },
   {
-   "what": "tr 3S1charge stopT+00:31:10–",
-   "w": 399,
+   "what": "tr 3S3charge stopT+00:33:04––",
+   "w": 426,
+   "h": 45
+  },
+  {
+   "what": "button[button] S3",
+   "w": 44,
    "h": 44
   },
   {
-   "what": "button[button] Panel size: half. Tap to change, drag to resize.",
+   "what": "button[button] Panel size: tabs only. Tap to change, drag to resize.",
    "w": 66,
    "h": 44
   },
@@ -1397,27 +1492,7 @@
   },
   {
    "what": "button[button] SoC",
-   "w": 44,
-   "h": 44
-  },
-  {
-   "what": "tr SCOUT-01",
-   "w": 624,
-   "h": 45
-  },
-  {
-   "what": "button[button] SCOUT-01",
-   "w": 71,
-   "h": 44
-  },
-  {
-   "what": "tr VTOL-02",
-   "w": 624,
-   "h": 45
-  },
-  {
-   "what": "button[button] VTOL-02",
-   "w": 62,
+   "w": 51,
    "h": 44
   },
   {
@@ -1431,13 +1506,13 @@
    "h": 44
   },
   {
-   "what": "tr RELAY-04",
+   "what": "tr VTOL-10",
    "w": 624,
    "h": 45
   },
   {
-   "what": "button[button] RELAY-04",
-   "w": 67,
+   "what": "button[button] VTOL-10",
+   "w": 61,
    "h": 44
   },
   {
@@ -1451,53 +1526,13 @@
    "h": 44
   },
   {
-   "what": "tr VTOL-06",
+   "what": "tr RELAY-04",
    "w": 624,
    "h": 45
   },
   {
-   "what": "button[button] VTOL-06",
-   "w": 62,
-   "h": 44
-  },
-  {
-   "what": "tr HEAVY-07",
-   "w": 624,
-   "h": 45
-  },
-  {
-   "what": "button[button] HEAVY-07",
+   "what": "button[button] RELAY-04",
    "w": 67,
-   "h": 44
-  },
-  {
-   "what": "tr RELAY-08",
-   "w": 624,
-   "h": 45
-  },
-  {
-   "what": "button[button] RELAY-08",
-   "w": 66,
-   "h": 44
-  },
-  {
-   "what": "tr SCOUT-09",
-   "w": 624,
-   "h": 45
-  },
-  {
-   "what": "button[button] SCOUT-09",
-   "w": 72,
-   "h": 44
-  },
-  {
-   "what": "tr VTOL-10",
-   "w": 624,
-   "h": 45
-  },
-  {
-   "what": "button[button] VTOL-10",
-   "w": 61,
    "h": 44
   },
   {
@@ -1521,6 +1556,16 @@
    "h": 44
   },
   {
+   "what": "tr RELAY-08",
+   "w": 624,
+   "h": 45
+  },
+  {
+   "what": "button[button] RELAY-08",
+   "w": 66,
+   "h": 44
+  },
+  {
    "what": "tr SCOUT-13",
    "w": 624,
    "h": 45
@@ -1531,6 +1576,61 @@
    "h": 44
   },
   {
+   "what": "tr HEAVY-07",
+   "w": 624,
+   "h": 45
+  },
+  {
+   "what": "button[button] HEAVY-07",
+   "w": 67,
+   "h": 44
+  },
+  {
+   "what": "tr VTOL-02",
+   "w": 624,
+   "h": 45
+  },
+  {
+   "what": "button[button] VTOL-02",
+   "w": 62,
+   "h": 44
+  },
+  {
+   "what": "tr SCOUT-01",
+   "w": 624,
+   "h": 45
+  },
+  {
+   "what": "button[button] SCOUT-01",
+   "w": 71,
+   "h": 44
+  },
+  {
+   "what": "tr VTOL-06",
+   "w": 624,
+   "h": 45
+  },
+  {
+   "what": "button[button] VTOL-06",
+   "w": 62,
+   "h": 44
+  },
+  {
+   "what": "tr SCOUT-09",
+   "w": 624,
+   "h": 45
+  },
+  {
+   "what": "button[button] SCOUT-09",
+   "w": 72,
+   "h": 44
+  },
+  {
+   "what": "button[button] 0 alerts",
+   "w": 107,
+   "h": 44
+  },
+  {
    "what": "button[button] Pause",
    "w": 96,
    "h": 44
@@ -1538,11 +1638,6 @@
   {
    "what": "input[number] Simulation speed",
    "w": 64,
-   "h": 44
-  },
-  {
-   "what": "button[button] 0 alerts",
-   "w": 107,
    "h": 44
   },
   {
@@ -1621,6 +1716,16 @@
    "h": 44
   },
   {
+   "what": "button[button] Zoom in",
+   "w": 44,
+   "h": 44
+  },
+  {
+   "what": "button[button] Zoom out",
+   "w": 44,
+   "h": 44
+  },
+  {
    "what": "button[button] Panel size: half. Tap to change, drag to resize.",
    "w": 66,
    "h": 44
@@ -1657,27 +1762,7 @@
   },
   {
    "what": "button[button] SoC",
-   "w": 44,
-   "h": 44
-  },
-  {
-   "what": "tr SCOUT-01",
-   "w": 1024,
-   "h": 45
-  },
-  {
-   "what": "button[button] SCOUT-01",
-   "w": 71,
-   "h": 44
-  },
-  {
-   "what": "tr VTOL-02",
-   "w": 1024,
-   "h": 45
-  },
-  {
-   "what": "button[button] VTOL-02",
-   "w": 62,
+   "w": 51,
    "h": 44
   },
   {
@@ -1691,13 +1776,13 @@
    "h": 44
   },
   {
-   "what": "tr RELAY-04",
+   "what": "tr VTOL-10",
    "w": 1024,
    "h": 45
   },
   {
-   "what": "button[button] RELAY-04",
-   "w": 67,
+   "what": "button[button] VTOL-10",
+   "w": 61,
    "h": 44
   },
   {
@@ -1711,53 +1796,13 @@
    "h": 44
   },
   {
-   "what": "tr VTOL-06",
+   "what": "tr RELAY-04",
    "w": 1024,
    "h": 45
   },
   {
-   "what": "button[button] VTOL-06",
-   "w": 62,
-   "h": 44
-  },
-  {
-   "what": "tr HEAVY-07",
-   "w": 1024,
-   "h": 45
-  },
-  {
-   "what": "button[button] HEAVY-07",
+   "what": "button[button] RELAY-04",
    "w": 67,
-   "h": 44
-  },
-  {
-   "what": "tr RELAY-08",
-   "w": 1024,
-   "h": 45
-  },
-  {
-   "what": "button[button] RELAY-08",
-   "w": 66,
-   "h": 44
-  },
-  {
-   "what": "tr SCOUT-09",
-   "w": 1024,
-   "h": 45
-  },
-  {
-   "what": "button[button] SCOUT-09",
-   "w": 72,
-   "h": 44
-  },
-  {
-   "what": "tr VTOL-10",
-   "w": 1024,
-   "h": 45
-  },
-  {
-   "what": "button[button] VTOL-10",
-   "w": 61,
    "h": 44
   },
   {
@@ -1781,6 +1826,16 @@
    "h": 44
   },
   {
+   "what": "tr RELAY-08",
+   "w": 1024,
+   "h": 45
+  },
+  {
+   "what": "button[button] RELAY-08",
+   "w": 66,
+   "h": 44
+  },
+  {
    "what": "tr SCOUT-13",
    "w": 1024,
    "h": 45
@@ -1791,6 +1846,61 @@
    "h": 44
   },
   {
+   "what": "tr HEAVY-07",
+   "w": 1024,
+   "h": 45
+  },
+  {
+   "what": "button[button] HEAVY-07",
+   "w": 67,
+   "h": 44
+  },
+  {
+   "what": "tr VTOL-02",
+   "w": 1024,
+   "h": 45
+  },
+  {
+   "what": "button[button] VTOL-02",
+   "w": 62,
+   "h": 44
+  },
+  {
+   "what": "tr SCOUT-01",
+   "w": 1024,
+   "h": 45
+  },
+  {
+   "what": "button[button] SCOUT-01",
+   "w": 71,
+   "h": 44
+  },
+  {
+   "what": "tr VTOL-06",
+   "w": 1024,
+   "h": 45
+  },
+  {
+   "what": "button[button] VTOL-06",
+   "w": 62,
+   "h": 44
+  },
+  {
+   "what": "tr SCOUT-09",
+   "w": 1024,
+   "h": 45
+  },
+  {
+   "what": "button[button] SCOUT-09",
+   "w": 72,
+   "h": 44
+  },
+  {
+   "what": "button[button] 0 alerts",
+   "w": 107,
+   "h": 44
+  },
+  {
    "what": "button[button] Pause",
    "w": 96,
    "h": 44
@@ -1798,11 +1908,6 @@
   {
    "what": "input[number] Simulation speed",
    "w": 64,
-   "h": 44
-  },
-  {
-   "what": "button[button] 0 alerts",
-   "w": 107,
    "h": 44
   },
   {
@@ -1818,6 +1923,16 @@
   {
    "what": "button[button] Layers",
    "w": 100,
+   "h": 44
+  },
+  {
+   "what": "button[button] Zoom in",
+   "w": 44,
+   "h": 44
+  },
+  {
+   "what": "button[button] Zoom out",
+   "w": 44,
    "h": 44
   },
   {
@@ -1892,27 +2007,7 @@
   },
   {
    "what": "button[button] SoC",
-   "w": 44,
-   "h": 44
-  },
-  {
-   "what": "tr SCOUT-01",
-   "w": 624,
-   "h": 45
-  },
-  {
-   "what": "button[button] SCOUT-01",
-   "w": 71,
-   "h": 44
-  },
-  {
-   "what": "tr VTOL-02",
-   "w": 624,
-   "h": 45
-  },
-  {
-   "what": "button[button] VTOL-02",
-   "w": 62,
+   "w": 51,
    "h": 44
   },
   {
@@ -1926,13 +2021,13 @@
    "h": 44
   },
   {
-   "what": "tr RELAY-04",
+   "what": "tr VTOL-10",
    "w": 624,
    "h": 45
   },
   {
-   "what": "button[button] RELAY-04",
-   "w": 67,
+   "what": "button[button] VTOL-10",
+   "w": 61,
    "h": 44
   },
   {
@@ -1946,53 +2041,13 @@
    "h": 44
   },
   {
-   "what": "tr VTOL-06",
+   "what": "tr RELAY-04",
    "w": 624,
    "h": 45
   },
   {
-   "what": "button[button] VTOL-06",
-   "w": 62,
-   "h": 44
-  },
-  {
-   "what": "tr HEAVY-07",
-   "w": 624,
-   "h": 45
-  },
-  {
-   "what": "button[button] HEAVY-07",
+   "what": "button[button] RELAY-04",
    "w": 67,
-   "h": 44
-  },
-  {
-   "what": "tr RELAY-08",
-   "w": 624,
-   "h": 45
-  },
-  {
-   "what": "button[button] RELAY-08",
-   "w": 66,
-   "h": 44
-  },
-  {
-   "what": "tr SCOUT-09",
-   "w": 624,
-   "h": 45
-  },
-  {
-   "what": "button[button] SCOUT-09",
-   "w": 72,
-   "h": 44
-  },
-  {
-   "what": "tr VTOL-10",
-   "w": 624,
-   "h": 45
-  },
-  {
-   "what": "button[button] VTOL-10",
-   "w": 61,
    "h": 44
   },
   {
@@ -2016,6 +2071,16 @@
    "h": 44
   },
   {
+   "what": "tr RELAY-08",
+   "w": 624,
+   "h": 45
+  },
+  {
+   "what": "button[button] RELAY-08",
+   "w": 66,
+   "h": 44
+  },
+  {
    "what": "tr SCOUT-13",
    "w": 624,
    "h": 45
@@ -2023,6 +2088,56 @@
   {
    "what": "button[button] SCOUT-13",
    "w": 71,
+   "h": 44
+  },
+  {
+   "what": "tr HEAVY-07",
+   "w": 624,
+   "h": 45
+  },
+  {
+   "what": "button[button] HEAVY-07",
+   "w": 67,
+   "h": 44
+  },
+  {
+   "what": "tr VTOL-02",
+   "w": 624,
+   "h": 45
+  },
+  {
+   "what": "button[button] VTOL-02",
+   "w": 62,
+   "h": 44
+  },
+  {
+   "what": "tr SCOUT-01",
+   "w": 624,
+   "h": 45
+  },
+  {
+   "what": "button[button] SCOUT-01",
+   "w": 71,
+   "h": 44
+  },
+  {
+   "what": "tr VTOL-06",
+   "w": 624,
+   "h": 45
+  },
+  {
+   "what": "button[button] VTOL-06",
+   "w": 62,
+   "h": 44
+  },
+  {
+   "what": "tr SCOUT-09",
+   "w": 624,
+   "h": 45
+  },
+  {
+   "what": "button[button] SCOUT-09",
+   "w": 72,
    "h": 44
   }
  ]

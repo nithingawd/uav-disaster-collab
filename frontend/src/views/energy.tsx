@@ -3,35 +3,35 @@
 import { scaleLinear } from "d3-scale";
 import { useState } from "react";
 import type { State } from "../api/client";
+import { ENERGY } from "../design/theme";
 import { select, useConsole } from "../state/store";
 import { fmt, met } from "./format";
 
-// Chart geometry per device class: the tablet draws at its measured width (no scaling of
-// the type) with touch-height rows and room for the larger station labels.
-const GEOM = {
-  laptop: { row: 30, label: 92, l1: 12, l2: 24, bar: 17 },
-  tablet: { row: 48, label: 136, l1: 18, l2: 37, bar: 28 },
-} as const;
-const W_LAPTOP = 456;
-const HORIZON_S = 45 * 60;
+// Chart geometry per device class (tokens size.energy): the tablet draws at its measured
+// width (no scaling of the type) with touch-height rows and room for larger station labels.
+const TICKS_MIN = ENERGY["ticks-min"];
+const HORIZON_S = TICKS_MIN[TICKS_MIN.length - 1]! * 60;
 
 export function EnergyView({ state }: { state: State }) {
   const sel = useConsole((s) => s.selection);
   const device = useConsole((s) => s.device);
-  const { row: ROW, label: LABEL, l1, l2, bar } = GEOM[device];
-  const [measured, setMeasured] = useState(W_LAPTOP);
-  const W = device === "tablet" ? measured : W_LAPTOP;
+  const g = ENERGY[device];
+  const { row: ROW, label: LABEL, l1, l2, bar } = g;
+  const [measured, setMeasured] = useState<number>(ENERGY.laptop.width);
+  const W = device === "tablet" ? measured : ENERGY.laptop.width;
+  const right = W - g["pad-right"];
   const t0 = state.clock.t;
   const x = scaleLinear()
     .domain([t0, t0 + HORIZON_S])
-    .range([LABEL, W - 8])
+    .range([LABEL, right])
     .clamp(true);
-  const ticks = x.ticks(5);
+  // explicit ticks: now, +15, +30, +45 min; the last is anchored at its end so it never clips
+  const ticks = TICKS_MIN.map((m) => t0 + m * 60);
   const alive = state.uavs.filter((u) => u.alive);
   const total = alive.reduce((a, u) => a + u.capacity_wh, 0);
   const soc = alive.reduce((a, u) => a + u.soc_wh, 0);
   const reserve = alive.reduce((a, u) => a + Math.min(u.reserve_wh, u.soc_wh), 0);
-  const h = 24 + state.stations.length * ROW;
+  const h = g.axis + state.stations.length * ROW;
   const selUav = sel?.kind === "uav" ? sel.id : null;
   return (
     <section aria-label="Energy" data-testid="energy-view">
@@ -74,27 +74,38 @@ export function EnergyView({ state }: { state: State }) {
           <defs>
             <pattern
               id="hatch-danger"
-              width="6"
-              height="6"
+              width={g.hatch}
+              height={g.hatch}
               patternUnits="userSpaceOnUse"
               patternTransform="rotate(45)"
             >
-              <line x1="0" y1="0" x2="0" y2="6" stroke="var(--c-danger)" strokeWidth="1.5" />
+              <line
+                x1="0"
+                y1="0"
+                x2="0"
+                y2={g.hatch}
+                stroke="var(--c-danger)"
+                strokeWidth={g["hatch-px"]}
+              />
             </pattern>
           </defs>
           <g className="axis">
-            {ticks.map((t) => (
-              <g key={t}>
-                <line className="gridline" x1={x(t)} x2={x(t)} y1={14} y2={h} />
-                <text x={x(t)} y={10} textAnchor="middle">
-                  {t === t0 ? "now" : `+${Math.round((t - t0) / 60)} min`}
+            {ticks.map((t, i) => (
+              <g key={i}>
+                <line className="gridline" x1={x(t)} x2={x(t)} y1={g["grid-y"]} y2={h} />
+                <text
+                  x={x(t)}
+                  y={g["tick-y"]}
+                  textAnchor={i === 0 ? "start" : i === ticks.length - 1 ? "end" : "middle"}
+                >
+                  {i === 0 ? "now" : `+${TICKS_MIN[i]} min`}
                 </text>
               </g>
             ))}
           </g>
-          <line className="now" x1={x(t0)} x2={x(t0)} y1={14} y2={h} />
+          <line className="now" x1={x(t0)} x2={x(t0)} y1={g["grid-y"]} y2={h} />
           {state.stations.map((s, i) => {
-            const y = 20 + i * ROW;
+            const y = g.top + i * ROW;
             return (
               <g
                 key={s.id}
@@ -114,30 +125,30 @@ export function EnergyView({ state }: { state: State }) {
                   <rect
                     className="offline"
                     x={LABEL}
-                    y={y + 2}
-                    width={W - 8 - LABEL}
-                    height={ROW - 8}
+                    y={y + g["resv-inset"] / 2}
+                    width={right - LABEL}
+                    height={ROW - 2 * g["resv-inset"]}
                   />
                 )}
                 {s.reservations.map((r) => {
                   const x0 = x(r.start_s);
-                  const x1 = Math.max(x(r.end_s), x0 + 2);
+                  const x1 = Math.max(x(r.end_s), x0 + g["resv-min"]);
                   const mine = r.uav_id === selUav;
                   return (
                     <g key={`${r.uav_id}-${r.start_s}`}>
                       <rect
                         className={`resv ${r.kind.toLowerCase()} ${mine ? "mine" : ""}`}
                         x={x0}
-                        y={y + 4}
+                        y={y + g["resv-inset"]}
                         width={x1 - x0}
-                        height={ROW - 12}
+                        height={ROW - 3 * g["resv-inset"]}
                       >
                         <title>
                           {r.uav_id} {r.kind.toLowerCase()} {met(r.start_s)} to {met(r.end_s)}
                         </title>
                       </rect>
-                      {x1 - x0 > 46 && (
-                        <text className="resv-label" x={x0 + 3} y={y + bar}>
+                      {x1 - x0 > g["resv-label-min"] && (
+                        <text className="resv-label" x={x0 + g["resv-label-x"]} y={y + bar}>
                           {r.uav_id}
                         </text>
                       )}
@@ -167,7 +178,18 @@ export function EnergyView({ state }: { state: State }) {
               aria-selected={sel?.kind === "station" && sel.id === s.id}
               onClick={() => select({ kind: "station", id: s.id })}
             >
-              <td>{s.id}</td>
+              <td>
+                <button
+                  type="button"
+                  className="rowbtn"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    select({ kind: "station", id: s.id });
+                  }}
+                >
+                  {s.id}
+                </button>
+              </td>
               <td className={s.online ? (s.usable ? undefined : "state-caution") : "state-danger"}>
                 {s.online ? (s.usable ? "online" : "online, hazard") : "OFFLINE"}
               </td>

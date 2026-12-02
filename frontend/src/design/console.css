@@ -92,12 +92,46 @@ p {
   border-bottom: var(--z-rule) solid var(--c-rule);
   min-width: 0;
   white-space: nowrap;
-  /* replay adds the run picker and Export MP4: keep every control reachable on narrow laptops */
-  overflow-x: auto;
+}
+/* the product label and coordination text give way first; status and controls never do */
+.product,
+.topbar .coord {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .product {
   font-weight: var(--fw-semibold);
   font-size: var(--fs-md);
+}
+/* mode, clock, data age and the alert count: one cluster that never scrolls or shrinks */
+.topbar .status {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--s-6);
+}
+.topbar .group,
+.topbar > .btn {
+  flex: none;
+}
+.menu {
+  position: relative;
+}
+.menu-panel {
+  position: absolute;
+  top: calc(100% + var(--s-3));
+  right: 0;
+  z-index: 5;
+  display: grid;
+  gap: var(--s-4);
+  padding: var(--s-4) var(--s-5);
+  background: var(--c-surface);
+  border: var(--z-rule) solid var(--c-rule-strong);
+}
+.menu-panel[hidden] {
+  display: none;
 }
 .mode-mark {
   display: inline-flex;
@@ -106,7 +140,7 @@ p {
   padding: 0 var(--s-3);
   height: 24px;
   font-weight: var(--fw-bold);
-  letter-spacing: 0.06em;
+  letter-spacing: 0.04em;
   font-size: var(--fs-sm);
   border: var(--z-focus) solid var(--c-ink);
 }
@@ -223,7 +257,8 @@ select {
   font: inherit;
   color: var(--c-ink);
   background: var(--c-ground);
-  border: var(--z-rule) solid var(--c-rule-strong);
+  /* control-edge: 3:1 against the ground (WCAG 1.4.11) */
+  border: var(--z-rule) solid var(--c-control-edge);
   border-radius: var(--z-radius);
   min-height: var(--z-hit);
   padding: 0 var(--s-4);
@@ -310,6 +345,52 @@ label.field {
 .legend svg {
   width: 28px;
   height: 10px;
+  fill: none;
+}
+.legend .lg-flown {
+  stroke: var(--c-track);
+  stroke-width: 1.5;
+}
+.legend .lg-planned {
+  stroke: var(--c-plan-other);
+  stroke-width: 1.5;
+  stroke-dasharray: 6 4;
+}
+.legend .lg-course {
+  stroke: var(--c-course);
+  stroke-width: 3;
+  stroke-dasharray: 6 4;
+}
+.legend .lg-control {
+  stroke: var(--c-course);
+  stroke-width: 1.5;
+}
+.legend .lg-risk {
+  stroke: var(--c-caution);
+  stroke-width: 1.5;
+  stroke-dasharray: 2.5 2;
+}
+/* tablet: the legend sits inside the Layers menu, below the toggles */
+.layers-menu .legend {
+  position: static;
+  flex-direction: column;
+  gap: var(--s-2);
+  padding: var(--s-4) 0 0;
+  border: 0;
+  border-top: var(--z-rule) solid var(--c-rule);
+}
+.map-zoom {
+  position: absolute;
+  right: var(--s-5);
+  bottom: var(--s-5);
+  z-index: 2;
+  display: grid;
+  gap: var(--s-2);
+}
+.map-zoom .btn {
+  padding: 0;
+  width: var(--z-hit);
+  background: var(--c-surface);
 }
 .stale-banner {
   position: absolute;
@@ -354,12 +435,42 @@ label.field {
   font-weight: var(--fw-semibold);
 }
 
-/* alerts: pinned, never scroll away */
+/* alerts: pinned, never scroll away. Newest danger first; what does not fit is counted on
+   a pinned "+N more" line instead of scrolling out of sight. Expanded, the list scrolls. */
 .alerts {
   flex: none;
-  max-height: 40%;
-  overflow: auto;
   border-bottom: var(--z-rule) solid var(--c-rule-strong);
+}
+.alerts[data-expanded="true"] {
+  max-height: 50%;
+  overflow: auto;
+}
+.alert-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.alerts-more {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  width: 100%;
+  min-height: var(--z-hit);
+  padding: 0 var(--s-5);
+  font: inherit;
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-semibold);
+  color: var(--c-ink);
+  text-align: left;
+  background: var(--c-surface);
+  border: 0;
+  border-top: var(--z-rule) solid var(--c-rule);
+  cursor: pointer;
+}
+.alerts-more[aria-expanded="true"] .icon {
+  transform: rotate(180deg);
 }
 .alerts-empty {
   display: flex;
@@ -446,10 +557,14 @@ label.field {
 }
 .course-facts {
   display: flex;
-  gap: var(--s-6);
+  flex-wrap: wrap;
+  gap: var(--s-1) var(--s-6);
   font-size: var(--fs-sm);
   color: var(--c-ink-2);
   grid-column: 1 / -1;
+}
+.course-facts span {
+  white-space: nowrap;
 }
 .course-facts b {
   color: var(--c-ink);
@@ -473,7 +588,8 @@ label.field {
   flex: 1;
   min-height: 36px;
   font: inherit;
-  font-weight: var(--fw-semibold);
+  /* medium, not semibold: at 14 px the semibold "i" reads as "I" */
+  font-weight: var(--fw-medium);
   color: var(--c-ink-2);
   background: transparent;
   border: 0;
@@ -546,6 +662,18 @@ table.grid tbody tr[aria-selected="true"] td:first-child {
   cursor: pointer;
   font-weight: var(--fw-semibold);
 }
+.rowbtn.sort {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+}
+.rowbtn.sort[aria-pressed="true"] {
+  color: var(--c-ink);
+}
+.rowbtn.sort .icon {
+  width: 12px;
+  height: 12px;
+}
 .state-caution {
   color: var(--c-caution);
   font-weight: var(--fw-bold);
@@ -553,6 +681,12 @@ table.grid tbody tr[aria-selected="true"] td:first-child {
 .state-danger {
   color: var(--c-danger);
   font-weight: var(--fw-bold);
+}
+/* "below reserve" stacks under the margin number, so the column stays narrow */
+table.grid td .below {
+  display: block;
+  font-size: var(--fs-xs);
+  line-height: 1;
 }
 .state-off {
   color: var(--c-ink-3);
@@ -603,7 +737,28 @@ dl.facts dt {
 }
 dl.facts dd {
   margin: 0;
-  font-weight: var(--fw-semibold);
+  font-weight: var(--fw-medium);
+}
+
+/* stale data: values recede to ink-3 and the tab head says "as of" (PRD 21.4 item 6) */
+.stale-note {
+  flex: none;
+  padding: var(--s-3) var(--s-5);
+  font-size: var(--fs-sm);
+  font-weight: var(--fw-bold);
+  color: var(--c-danger);
+  background: var(--c-danger-wash);
+  border-bottom: var(--z-rule) solid var(--c-danger);
+}
+[data-stale="true"] table.grid td,
+[data-stale="true"] table.grid td *,
+[data-stale="true"] .course-facts,
+[data-stale="true"] .course-facts b,
+[data-stale="true"] dl.facts dd {
+  color: var(--c-ink-3);
+}
+[data-stale="true"] .soc .soc-bar i {
+  background: var(--c-ink-3);
 }
 
 /* energy timeline */
@@ -851,6 +1006,11 @@ dl.facts dd {
   .console .legend svg {
     width: 2.4em;
     height: 0.8em;
+  }
+  /* the fleet strip below the map carries Wh and link; the side table drops them */
+  .console .col-wh,
+  .console .col-link {
+    display: none;
   }
 
   /* at-risk band: alerts over the map, coverage over the side column */
@@ -1190,7 +1350,15 @@ dl.facts dd {
 :root[data-device="tablet"] table.grid {
   font-size: var(--fs-base);
 }
+/* a fixed popover at its static position (top/left auto): it escapes the map's clip, so the
+   toggles and the legend stay reachable however short the map is */
 :root[data-device="tablet"] .layers-menu {
+  position: fixed;
+  top: auto;
+  left: auto;
+  z-index: 5;
+  max-height: 50vh;
+  overflow: auto;
   min-width: 240px;
   gap: 0;
 }
@@ -1250,6 +1418,12 @@ dl.facts dd {
   :root[data-device="tablet"] .ctx .add-task {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
+}
+
+/* time-strip event ticks are SVG buttons: the same focus ring as every other control */
+.timestrip [role="button"]:focus-visible {
+  outline: var(--z-focus) solid var(--c-focus);
+  outline-offset: 2px;
 }
 
 @media (prefers-reduced-motion: reduce) {

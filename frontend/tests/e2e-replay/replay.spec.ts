@@ -7,9 +7,16 @@ import { join } from "node:path";
 const proof = process.env.REPLAY_PROOF;
 test.describe.configure({ mode: "serial" });
 
+/** The run picker, Load and Export MP4 live in the top bar's Replay menu. */
+async function openReplayMenu(page: Page) {
+  const menu = page.getByTestId("controls").getByRole("button", { name: "Saved runs" });
+  if ((await menu.getAttribute("aria-expanded")) !== "true") await menu.click();
+}
+
 async function loadRun(page: Page) {
   await page.goto("/");
   await expect(page.getByTestId("connection")).toContainText("stream open");
+  await openReplayMenu(page);
   const pick = page.getByLabel("Saved run to replay");
   await expect(pick.locator("option")).not.toHaveCount(1);
   await pick.selectOption({ index: 1 });
@@ -74,6 +81,7 @@ test("a saved run replays as an animation with play and pause", async ({ page })
 test("Export MP4 downloads a video that plays to the end in Chromium", async ({ page }) => {
   await loadRun(page);
   const download = page.waitForEvent("download", { timeout: 340_000 });
+  await openReplayMenu(page);
   await page.getByTestId("controls").getByRole("button", { name: "Export MP4" }).click();
   await expect(page.getByTestId("export-progress")).toBeVisible();
   const dl = await download;

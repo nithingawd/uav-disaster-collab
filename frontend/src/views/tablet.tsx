@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Icon } from "../components/Icon";
 import { TABLET_QUERY } from "../design/theme";
-import { setSnapshot } from "../state/store";
+import { setSnapshot, useConsole } from "../state/store";
 
 /** Watch the tablet media query and publish the device class to the store. */
 export function useDeviceClass(): void {
@@ -28,8 +28,19 @@ export function snapFor(share: number): Snap {
 
 /** Operations sheet under the map: a grip to drag between snap points (tap cycles). */
 export function OperationsSheet({ children }: { children: ReactNode }) {
-  const [snap, setSnap] = useState<Snap>("half");
+  const [chosen, setChosen] = useState<Snap>("half");
   const ref = useRef<HTMLElement>(null);
+  // Landscape: while a UAV's course drawer is open the sheet sits at peek so the map keeps
+  // its room; it returns to the chosen snap when the drawer closes. A tap or drag on the
+  // grip still wins for that UAV.
+  const drawerFor = useConsole((s) => (s.selection?.kind === "uav" ? s.selection.id : null));
+  const [overrideFor, setOverrideFor] = useState<string | null>(null);
+  const landscape = window.matchMedia?.("(orientation: landscape)").matches ?? false;
+  const snap: Snap = drawerFor && landscape && overrideFor !== drawerFor ? "peek" : chosen;
+  const setSnap = (s: Snap) => {
+    setChosen(s);
+    setOverrideFor(drawerFor);
+  };
   const drag = useRef<{ y: number; h: number; moved: boolean } | null>(null);
   const end = (y: number) => {
     const d = drag.current;
