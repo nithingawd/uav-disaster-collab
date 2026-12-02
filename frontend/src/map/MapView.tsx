@@ -4,10 +4,10 @@ import { OrthographicView } from "@deck.gl/core";
 import DeckGL, { type DeckGLRef } from "@deck.gl/react";
 import { useMemo, useRef, useState } from "react";
 import { Icon } from "../components/Icon";
+import { MAP_GEO } from "../design/theme";
 import {
   LAYERS,
   armAddTask,
-  dataAgeMs,
   isStale,
   placeTask,
   select,
@@ -36,7 +36,7 @@ const LAYER_LABEL: Record<(typeof LAYERS)[number], string> = {
   uavs: "UAVs",
 };
 
-function LayersMenu() {
+function LayersMenu({ legend }: { legend: boolean }) {
   const [open, setOpen] = useState(false);
   const on = useConsole((s) => s.layers);
   return (
@@ -54,59 +54,59 @@ function LayersMenu() {
               {LAYER_LABEL[l]}
             </label>
           ))}
+          {/* tablet: the legend lives here, so it never covers the map */}
+          {legend && <Legend />}
         </fieldset>
       )}
     </div>
   );
 }
 
+// Legend glyphs: geometry in the 28x10 viewBox; strokes and dashes come from console.css.
 function Legend() {
   return (
     <div className="legend" aria-label="Map legend">
       <span>
         <svg viewBox="0 0 28 10" aria-hidden>
-          <line x1="0" y1="5" x2="28" y2="5" stroke="var(--c-track)" strokeWidth="1.5" />
+          <line className="lg-flown" x1="0" y1="5" x2="28" y2="5" />
         </svg>
         Flown
       </span>
       <span>
         <svg viewBox="0 0 28 10" aria-hidden>
-          <line
-            x1="0"
-            y1="5"
-            x2="28"
-            y2="5"
-            stroke="var(--c-plan-other)"
-            strokeWidth="1.5"
-            strokeDasharray="6 4"
-          />
+          <line className="lg-planned" x1="0" y1="5" x2="28" y2="5" />
         </svg>
         Planned
       </span>
       <span>
         <svg viewBox="0 0 28 10" aria-hidden>
-          <line
-            x1="0"
-            y1="5"
-            x2="20"
-            y2="5"
-            stroke="var(--c-course)"
-            strokeWidth="3"
-            strokeDasharray="6 4"
-          />
-          <circle cx="23" cy="5" r="4" fill="none" stroke="var(--c-course)" strokeWidth="1.5" />
+          <line className="lg-course" x1="0" y1="5" x2="20" y2="5" />
+          <circle className="lg-control" cx="23" cy="5" r="4" />
         </svg>
         Selected course
+      </span>
+      <span>
+        <svg viewBox="0 0 28 10" aria-hidden>
+          <circle className="lg-risk" cx="14" cy="5" r="4" />
+        </svg>
+        At risk
       </span>
     </div>
   );
 }
 
-function StaleBanner() {
-  const snap = useConsole((s) => s);
+/** Data is stale (PRD 21.4 item 6), re-checked every second. */
+function useStale(): boolean {
   const now = useNow(1000);
-  if (!snap.state || !isStale(snap, now)) return null;
-  const age = dataAgeMs(snap, now);
+  return useConsole((s) => !!s.state && isStale(s, now));
+}
+
+function StaleBanner() {
+  const stale = useStale();
+  const last = useConsole((s) => s.lastMsgMs);
+  const now = useNow(1000);
+  if (!stale) return null;
+  const age = last === null ? null : Math.max(0, now - last);
   return (
     <div className="stale-banner" role="status">
       <Icon name="danger" />
@@ -117,10 +117,16 @@ function StaleBanner() {
 }
 
 export function MapView() {
-  const snap = useConsole((s) => s);
-  const now = useNow(1000);
-  const stale = !!snap.state && isStale(snap, now);
-  const { state, world, layers: on, selection: sel, theme, plan, addTaskArmed: armed } = snap;
+  // Narrow subscriptions: the map re-renders for what it draws, not for every store change.
+  const state = useConsole((s) => s.state);
+  const world = useConsole((s) => s.world);
+  const on = useConsole((s) => s.layers);
+  const sel = useConsole((s) => s.selection);
+  const theme = useConsole((s) => s.theme);
+  const plan = useConsole((s) => s.plan);
+  const armed = useConsole((s) => s.addTaskArmed);
+  const tablet = useConsole((s) => s.device === "tablet");
+  const stale = useStale();
   const wall = useWall();
   const deck = useRef<DeckGLRef>(null);
   const down = useRef<[number, number]>([0, 0]);
@@ -131,9 +137,17 @@ export function MapView() {
   const [sx, sy] = world?.size_m ?? [10000, 10000];
   // On the wall the world fills the map area (the map is the dominant element there).
   const [fit, setFit] = useState(0);
-  const initialViewState = {
+  // +/- buttons (brief §6): a new initial view at the current centre, one zoom step away
+  const [zoomed, setZoomed] = useState<{ target: [number, number, number]; zoom: number }>();
+  const initialViewState = zoomed ?? {
     target: [sx / 2, sy / 2, 0] as [number, number, number],
-    zoom: Math.log2((wall && fit ? fit : 700) / Math.max(sx, sy)),
+    zoom: Math.log2((wall && fit ? fit : MAP_GEO["fit-px"]) / Math.max(sx, sy)),
+  };
+  const zoomBy = (dz: number) => {
+    const vp = deck.current?.deck?.getViewports()[0];
+    if (!vp) return;
+    const [x, y] = vp.unproject([vp.width / 2, vp.height / 2]);
+    setZoomed({ target: [x!, y!, 0], zoom: vp.zoom + dz });
   };
   return (
     <section
@@ -142,7 +156,7 @@ export function MapView() {
       aria-label="Map"
       data-armed={armed}
       ref={(el) => {
-        const f = el ? 0.94 * Math.min(el.clientWidth, el.clientHeight) : 0;
+        const f = el ? MAP_GEO["wall-fit-share"] * Math.min(el.clientWidth, el.clientHeight) : 0;
         if (wall && Math.abs(f - fit) > 8) setFit(f);
       }}
     >
@@ -155,11 +169,27 @@ export function MapView() {
           title="Add a task at a map position"
         >
           <Icon name="plus" />
-          {armed
-            ? `${snap.device === "tablet" ? "Tap" : "Click"} the map to place the task`
-            : "Add task"}
+          {armed ? `${tablet ? "Tap" : "Click"} the map to place the task` : "Add task"}
         </button>
-        <LayersMenu />
+        <LayersMenu legend={tablet} />
+      </div>
+      <div className="map-zoom" role="group" aria-label="Zoom">
+        <button
+          type="button"
+          className="btn"
+          aria-label="Zoom in"
+          onClick={() => zoomBy(MAP_GEO["zoom-step"])}
+        >
+          <Icon name="plus" />
+        </button>
+        <button
+          type="button"
+          className="btn"
+          aria-label="Zoom out"
+          onClick={() => zoomBy(-MAP_GEO["zoom-step"])}
+        >
+          <Icon name="minus" />
+        </button>
       </div>
       <StaleBanner />
       {/* Add-task placement uses the DOM click, not deck.gl's tap recogniser: on touch
@@ -192,7 +222,7 @@ export function MapView() {
           }}
         />
       </div>
-      <Legend />
+      {!tablet && <Legend />}
     </section>
   );
 }

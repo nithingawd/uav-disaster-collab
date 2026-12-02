@@ -11,6 +11,7 @@ export const SHAPES = [
   "hexagon",
   "square-ring",
   "triangle",
+  "ring-dashed",
 ] as const;
 export type ShapeName = (typeof SHAPES)[number];
 
@@ -69,7 +70,7 @@ function drawShape(g: CanvasRenderingContext2D, name: ShapeName, x: number, y: n
   g.translate(x + c, y + c);
   g.fillStyle = g.strokeStyle = "#fff";
   g.beginPath();
-  if (name === "circle") g.arc(0, 0, r, 0, Math.PI * 2);
+  if (name === "circle" || name === "ring-dashed") g.arc(0, 0, r, 0, Math.PI * 2);
   else if (name === "square" || name === "square-ring")
     g.rect(-r + 1, -r + 1, 2 * r - 2, 2 * r - 2);
   else if (name === "diamond") {
@@ -88,8 +89,10 @@ function drawShape(g: CanvasRenderingContext2D, name: ShapeName, x: number, y: n
     }
   }
   g.closePath();
-  if (name === "square-ring") {
+  if (name === "square-ring" || name === "ring-dashed") {
     g.lineWidth = 3;
+    // "at risk" (deadline or reserve): a broken ring, so the state never rests on colour
+    if (name === "ring-dashed") g.setLineDash([5, 4]);
     g.stroke();
   } else g.fill();
   g.restore();

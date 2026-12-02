@@ -35,9 +35,66 @@ export function ConnectionStatus() {
   );
 }
 
+/**
+ * Saved-runs menu: the run picker, Load and (in replay) Export MP4 in one popover, so the bar
+ * fits a 1366 px laptop in every mode.
+ */
+function ReplayMenu({ state, runs }: { state: State; runs: RunInfo[] }) {
+  const [open, setOpen] = useState(false);
+  const [runId, setRunId] = useState("");
+  const replay = state.mode === "replay";
+  if (runs.length === 0 && !replay) return null;
+  return (
+    <div className="menu" data-testid="replay-menu">
+      <button
+        type="button"
+        className="btn btn-sm"
+        aria-expanded={open}
+        aria-controls="replay-menu-panel"
+        onClick={() => setOpen(!open)}
+      >
+        <Icon name="film" />
+        Saved runs
+        <Icon name="chevron" />
+      </button>
+      {/* hidden, not unmounted: an MP4 export keeps running while the menu is closed */}
+      <div className="menu-panel" id="replay-menu-panel" hidden={!open}>
+        {runs.length > 0 && (
+          <form
+            className="group"
+            onSubmit={(e) => {
+              e.preventDefault();
+              // Loading a run replaces the live session: confirm, as for other high-impact actions.
+              if (!runId) return;
+              if (state.mode === "live" && !window.confirm(LEAVE_LIVE)) return;
+              control({ action: "load", run_id: runId });
+            }}
+          >
+            <select
+              aria-label="Saved run to replay"
+              value={runId}
+              onChange={(e) => setRunId(e.target.value)}
+            >
+              <option value="">Replay a saved run</option>
+              {runs.map((r) => (
+                <option key={r.id} value={r.id}>
+                  {r.scenario} · {r.algorithm} · seed {r.seed}
+                </option>
+              ))}
+            </select>
+            <button type="submit" className="btn btn-sm" disabled={!runId}>
+              Load
+            </button>
+          </form>
+        )}
+        {replay && <ExportMp4 />}
+      </div>
+    </div>
+  );
+}
+
 function ResearchControls({ state }: { state: State }) {
   const [runs, setRuns] = useState<RunInfo[]>([]);
-  const [runId, setRunId] = useState("");
   const [algorithm, setAlgorithm] = useState("");
   useEffect(() => {
     if (state.mode === "fixture") return;
@@ -45,34 +102,7 @@ function ResearchControls({ state }: { state: State }) {
   }, [state.mode]);
   return (
     <>
-      {runs.length > 0 && (
-        <form
-          className="group"
-          onSubmit={(e) => {
-            e.preventDefault();
-            // Loading a run replaces the live session: confirm, as for other high-impact actions.
-            if (!runId) return;
-            if (state.mode === "live" && !window.confirm(LEAVE_LIVE)) return;
-            control({ action: "load", run_id: runId });
-          }}
-        >
-          <select
-            aria-label="Saved run to replay"
-            value={runId}
-            onChange={(e) => setRunId(e.target.value)}
-          >
-            <option value="">Replay a saved run</option>
-            {runs.map((r) => (
-              <option key={r.id} value={r.id}>
-                {r.scenario} · {r.algorithm} · seed {r.seed}
-              </option>
-            ))}
-          </select>
-          <button type="submit" className="btn btn-sm" disabled={!runId}>
-            Load
-          </button>
-        </form>
-      )}
+      <ReplayMenu state={state} runs={runs} />
       {state.research && (
         <form
           className="group"
@@ -103,25 +133,38 @@ export function TopBar({ onAlerts }: { onAlerts: () => void }) {
   const theme = useConsole((s) => s.theme);
   const open = state?.alerts.filter((a) => !a.acked).length ?? 0;
   const c = state?.clock;
+  const coord = state && `${state.coordination_mode} · ${state.algorithm}`;
   return (
     <header className="topbar">
       <span className="product">Disaster Response UAV Ops Console</span>
-      {state && (
-        <span className="mode-mark" data-mode={state.mode}>
-          {MODE_LABEL[state.mode]}
-        </span>
-      )}
-      {c && (
-        <span className="clock">
-          <span className="met">{met(c.t)}</span>
-          <span className="muted">{clock24(state.updated_wall_s)}</span>
-        </span>
-      )}
-      <ConnectionStatus />
+      {/* status never scrolls or shrinks: mode, clock, data age, open alerts */}
+      <div className="status">
+        {state && (
+          <span className="mode-mark" data-mode={state.mode}>
+            {MODE_LABEL[state.mode]}
+          </span>
+        )}
+        {c && (
+          <span className="clock">
+            <span className="met">{met(c.t)}</span>
+            <span className="muted">{clock24(state.updated_wall_s)}</span>
+          </span>
+        )}
+        <ConnectionStatus />
+        <button
+          type="button"
+          className="btn btn-sm alert-count"
+          data-open={open > 0}
+          onClick={onAlerts}
+        >
+          <Icon name={open ? "danger" : "ok"} />
+          {open} {open === 1 ? "alert" : "alerts"}
+        </button>
+      </div>
       <span className="spacer" />
-      {state && (
-        <span className="muted">
-          {state.coordination_mode} · {state.algorithm}
+      {coord && (
+        <span className="muted coord" title={coord}>
+          {coord}
         </span>
       )}
       {state && (
@@ -149,18 +192,8 @@ export function TopBar({ onAlerts }: { onAlerts: () => void }) {
             />
           </label>
           {(state.research || state.mode !== "fixture") && <ResearchControls state={state} />}
-          {state.mode === "replay" && <ExportMp4 />}
         </div>
       )}
-      <button
-        type="button"
-        className="btn btn-sm alert-count"
-        data-open={open > 0}
-        onClick={onAlerts}
-      >
-        <Icon name={open ? "danger" : "ok"} />
-        {open} {open === 1 ? "alert" : "alerts"}
-      </button>
       <button
         type="button"
         className="btn btn-sm"

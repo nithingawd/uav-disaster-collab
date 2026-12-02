@@ -2,7 +2,8 @@
 // reserve shown (PRD 21.4 item 4); colour never carries state alone.
 import { useState } from "react";
 import { api, type Task, type Uav } from "../api/client";
-import { criticalUnassigned, reserveRisk, socPct } from "../map/layers";
+import { Icon } from "../components/Icon";
+import { belowReserve, criticalUnassigned, reserveRisk, socPct } from "../map/layers";
 import { act, select, useConsole, type EntityKind } from "../state/store";
 import { eta, fmt, met } from "./format";
 
@@ -24,7 +25,7 @@ export function releaseUav(u: Uav): void {
 }
 
 function Soc({ u }: { u: Uav }) {
-  const level = !u.alive ? "danger" : reserveRisk(u) ? "caution" : "ok";
+  const level = !u.alive || belowReserve(u) ? "danger" : reserveRisk(u) ? "caution" : "ok";
   const p = socPct(u);
   const r = u.capacity_wh > 0 ? (100 * u.reserve_wh) / u.capacity_wh : 0;
   return (
@@ -43,7 +44,17 @@ export const MODE = (u: Uav) =>
 
 export function FleetView({ uavs }: { uavs: Uav[] }) {
   const sel = useSelected("uav");
-  const [bySoc, setBySoc] = useState(false);
+  // brief §6: lowest SoC first by default; the UAV header restores fleet order
+  const [bySoc, setBySoc] = useState(true);
+  if (uavs.length === 0)
+    return (
+      <section aria-label="Fleet" data-testid="fleet-view">
+        <div className="empty">
+          <h3>No UAVs in this scenario</h3>
+          <p>The fleet appears here when the simulation reports its first UAV.</p>
+        </div>
+      </section>
+    );
   const rows = bySoc
     ? [...uavs].sort(
         (a, b) =>
@@ -58,34 +69,36 @@ export function FleetView({ uavs }: { uavs: Uav[] }) {
             <th>
               <button
                 type="button"
-                className="rowbtn"
+                className="rowbtn sort"
                 aria-pressed={!bySoc}
                 onClick={() => setBySoc(false)}
               >
                 UAV
               </button>
             </th>
-            <th>
+            <th aria-sort={bySoc ? "ascending" : undefined}>
               <button
                 type="button"
-                className="rowbtn"
+                className="rowbtn sort"
                 aria-pressed={bySoc}
                 onClick={() => setBySoc(true)}
               >
-                SoC{bySoc ? ", lowest first" : ""}
+                SoC
+                {bySoc && <Icon name="sort-up" label="sorted lowest first" />}
               </button>
             </th>
-            <th className="num">Wh</th>
+            <th className="num col-wh">Wh</th>
             <th className="num">Margin Wh</th>
             <th>Mode</th>
             <th>Task</th>
             <th>Next charge</th>
-            <th>Link</th>
+            <th className="col-link">Link</th>
           </tr>
         </thead>
         <tbody>
           {rows.map((u) => {
             const margin = u.soc_wh - u.reserve_wh;
+            const below = belowReserve(u);
             return (
               <tr
                 key={u.id}
@@ -105,9 +118,12 @@ export function FleetView({ uavs }: { uavs: Uav[] }) {
                 <td>
                   <Soc u={u} />
                 </td>
-                <td className="num">{u.alive ? fmt(u.soc_wh) : "–"}</td>
-                <td className={`num ${reserveRisk(u) ? "state-caution" : ""}`}>
+                <td className="num col-wh">{u.alive ? fmt(u.soc_wh) : "–"}</td>
+                <td
+                  className={`num ${below ? "state-danger" : reserveRisk(u) ? "state-caution" : ""}`}
+                >
                   {u.alive ? `${margin >= 0 ? "+" : ""}${fmt(margin)}` : "–"}
+                  {below && <span className="below"> below reserve</span>}
                   <span className="sr-only"> over a reserve of {fmt(u.reserve_wh)} Wh</span>
                 </td>
                 <td className={!u.alive ? "state-danger" : u.grounded ? "faint" : undefined}>
@@ -119,7 +135,7 @@ export function FleetView({ uavs }: { uavs: Uav[] }) {
                     ? `${u.next_charge_station} · ${eta(u.next_charge_eta_s)}`
                     : "–"}
                 </td>
-                <td className={u.connected ? "faint" : "state-caution"}>
+                <td className={`col-link ${u.connected ? "faint" : "state-caution"}`}>
                   {u.connected ? "ok" : "lost"}
                 </td>
               </tr>

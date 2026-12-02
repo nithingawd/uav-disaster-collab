@@ -3,14 +3,16 @@
 import { forwardRef, useEffect, useState } from "react";
 import { api, type State, type TaskCreate } from "../api/client";
 import { Icon } from "../components/Icon";
+import { ALERTS_VISIBLE } from "../design/theme";
 import { courseControls } from "../map/course";
-import { reserveRisk, socPct } from "../map/layers";
+import { belowReserve, reserveRisk, socPct } from "../map/layers";
 import {
   TABS,
   act,
   armAddTask,
   expirePending,
   getSnapshot,
+  isStale,
   select,
   setSnapshot,
   setTab,
@@ -40,61 +42,117 @@ const SUBJECT: Partial<Record<State["alerts"][number]["kind"], EntityKind>> = {
   critical_unassigned: "task",
 };
 const CAUTION = new Set(["reserve_risk", "comm_blackout"]);
+type Alert = State["alerts"][number];
 
-export const AlertsPanel = forwardRef<HTMLElement, { state: State }>(function AlertsPanel(
-  { state },
-  ref,
-) {
-  const open = state.alerts.filter((a) => !a.acked);
-  const ack = (id: string) =>
-    void api.POST("/alerts/{alert_id}/ack", { params: { path: { alert_id: id } } });
+/** Open alerts, danger before caution, newest first within each level. */
+function openAlerts(alerts: Alert[]): Alert[] {
+  return alerts
+    .filter((a) => !a.acked)
+    .sort((a, b) => Number(CAUTION.has(a.kind)) - Number(CAUTION.has(b.kind)) || b.t - a.t);
+}
+
+/** Data is stale (PRD 21.4 item 6), re-checked every second. */
+function useStale(): boolean {
+  const now = useNow(1000);
+  return useConsole((s) => !!s.state && isStale(s, now));
+}
+
+/**
+ * Always mounted (PRD 21.4 item 1, WCAG 4.1.3): announces the newest open alert. A live
+ * region only speaks for content that changes after it is in the tree, so it never unmounts.
+ */
+export function AlertAnnouncer() {
+  const newest = useConsole((s) => {
+    const open = (s.state?.alerts ?? []).filter((a) => !a.acked);
+    const a = open.reduce<Alert | null>((m, x) => (!m || x.t > m.t ? x : m), null);
+    return a ? `${ALERT_TITLE[a.kind]}: ${a.subject}` : "";
+  });
   return (
-    <section className="alerts" aria-label="Alerts" data-testid="alerts" ref={ref} tabIndex={-1}>
-      <h2 className="sr-only">{open.length} unacknowledged alerts</h2>
-      {open.length === 0 ? (
-        <p className="alerts-empty">
-          <Icon name="ok" />
-          No open alerts.
-        </p>
-      ) : (
-        <ul style={{ listStyle: "none", margin: 0, padding: 0 }} aria-live="assertive">
-          {open.map((a) => (
-            <li
-              key={a.id}
-              className="alert"
-              data-alert={a.kind}
-              data-level={CAUTION.has(a.kind) ? "caution" : "danger"}
-            >
-              <Icon name={CAUTION.has(a.kind) ? "caution" : "danger"} />
-              <div>
-                <h3>
-                  {ALERT_TITLE[a.kind]}: {a.subject}
-                </h3>
-                <p>
-                  {met(a.t)} · {a.message}
-                </p>
-              </div>
-              <div className="actions">
-                {SUBJECT[a.kind] && (
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    onClick={() => select({ kind: SUBJECT[a.kind]!, id: a.subject })}
-                  >
-                    Show
-                  </button>
-                )}
-                <button type="button" className="btn btn-sm" onClick={() => ack(a.id)}>
-                  Acknowledge
-                </button>
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
-    </section>
+    <p className="sr-only" aria-live="assertive" aria-atomic data-testid="alert-announcer">
+      {newest}
+    </p>
   );
-});
+}
+
+export const AlertsPanel = forwardRef<HTMLElement, { state: State; cap?: number }>(
+  function AlertsPanel({ state, cap }, ref) {
+    const device = useConsole((s) => s.device);
+    const [all, setAll] = useState(false);
+    const open = openAlerts(state.alerts);
+    // Show what fits; the rest are counted on a pinned line, never scrolled out of sight.
+    const limit = cap ?? ALERTS_VISIBLE[device];
+    const max = all ? open.length : limit;
+    const shown = open.slice(0, max);
+    const hidden = open.slice(max);
+    const oldest = hidden.reduce((m, a) => Math.min(m, a.t), Infinity);
+    const ack = (id: string) =>
+      void api.POST("/alerts/{alert_id}/ack", { params: { path: { alert_id: id } } });
+    return (
+      <section
+        className="alerts"
+        aria-label="Alerts"
+        data-testid="alerts"
+        data-expanded={all}
+        ref={ref}
+        tabIndex={-1}
+      >
+        <h2 className="sr-only">{open.length} unacknowledged alerts</h2>
+        {open.length === 0 ? (
+          <p className="alerts-empty">
+            <Icon name="ok" />
+            No open alerts.
+          </p>
+        ) : (
+          <ul className="alert-list">
+            {shown.map((a) => (
+              <li
+                key={a.id}
+                className="alert"
+                data-alert={a.kind}
+                data-level={CAUTION.has(a.kind) ? "caution" : "danger"}
+              >
+                <Icon name={CAUTION.has(a.kind) ? "caution" : "danger"} />
+                <div>
+                  <h3>
+                    {ALERT_TITLE[a.kind]}: {a.subject}
+                  </h3>
+                  <p>
+                    {met(a.t)} · {a.message}
+                  </p>
+                </div>
+                <div className="actions">
+                  {SUBJECT[a.kind] && (
+                    <button
+                      type="button"
+                      className="btn btn-sm"
+                      onClick={() => select({ kind: SUBJECT[a.kind]!, id: a.subject })}
+                    >
+                      Show
+                    </button>
+                  )}
+                  <button type="button" className="btn btn-sm" onClick={() => ack(a.id)}>
+                    Acknowledge
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+        {open.length > limit && (
+          <button
+            type="button"
+            className="alerts-more"
+            aria-expanded={all}
+            onClick={() => setAll(!all)}
+          >
+            <Icon name="chevron" />
+            {all ? "Show fewer alerts" : `+${hidden.length} more, oldest ${met(oldest)}`}
+          </button>
+        )}
+      </section>
+    );
+  },
+);
 
 const ACTION_LABEL: Record<string, string> = {
   ground: "Grounded",
@@ -140,12 +198,19 @@ export function ActionsStrip() {
 export function CourseCard({ state }: { state: State }) {
   const sel = useConsole((s) => s.selection);
   const plan = useConsole((s) => s.plan);
+  const stale = useStale();
   const u = sel?.kind === "uav" ? state.uavs.find((x) => x.id === sel.id) : undefined;
   if (!u) return null;
   const controls = courseControls(state, plan, u.id);
   const margin = u.soc_wh - u.reserve_wh;
+  const below = belowReserve(u);
   return (
-    <section className="course" aria-label={`Course of ${u.id}`} data-testid="course">
+    <section
+      className="course"
+      aria-label={`Course of ${u.id}`}
+      data-testid="course"
+      data-stale={stale}
+    >
       <div className="course-head">
         <h2>
           {u.id} · {controls.length} {controls.length === 1 ? "control" : "controls"}
@@ -176,8 +241,9 @@ export function CourseCard({ state }: { state: State }) {
           <span>
             SoC <b>{socPct(u)}%</b> {fmt(u.soc_wh)} Wh
           </span>
-          <span className={reserveRisk(u) ? "state-caution" : undefined}>
+          <span className={below ? "state-danger" : reserveRisk(u) ? "state-caution" : undefined}>
             Reserve {fmt(u.reserve_wh)} Wh · margin <b>{fmt(margin)} Wh</b>
+            {below && " · below reserve"}
           </span>
           <span>
             At plan end <b>{fmt(u.soc_end_wh)} Wh</b>
@@ -196,27 +262,36 @@ export function CourseCard({ state }: { state: State }) {
               <th>Step</th>
               <th className="num">Start</th>
               <th className="num">SoC after</th>
+              <th className="num">Margin Wh</th>
             </tr>
           </thead>
           <tbody>
-            {controls.map((k) => (
-              <tr
-                key={`${k.n}-${k.target}`}
-                onClick={() =>
-                  select({ kind: k.kind === "charge" ? "station" : "task", id: k.target })
-                }
-              >
-                <td className="ctl">{k.n}</td>
-                <td>{k.target}</td>
-                <td className="muted">
-                  {k.kind === "charge"
-                    ? `${k.step.toLowerCase()} stop`
-                    : k.step.toLowerCase().replace("_", " ")}
-                </td>
-                <td className="num">{k.etaStart != null ? met(k.etaStart) : "–"}</td>
-                <td className="num">{k.socAfterWh != null ? `${fmt(k.socAfterWh)} Wh` : "–"}</td>
-              </tr>
-            ))}
+            {controls.map((k) => {
+              const show = () =>
+                select({ kind: k.kind === "charge" ? "station" : "task", id: k.target });
+              const m = k.socAfterWh != null ? k.socAfterWh - u.reserve_wh : null;
+              return (
+                <tr key={`${k.n}-${k.target}`} onClick={show}>
+                  <td className="ctl">{k.n}</td>
+                  <td>
+                    <button type="button" className="rowbtn" onClick={show}>
+                      {k.target}
+                    </button>
+                  </td>
+                  <td className="muted">
+                    {k.kind === "charge"
+                      ? `${k.step.toLowerCase()} stop`
+                      : k.step.toLowerCase().replace("_", " ")}
+                  </td>
+                  <td className="num">{k.etaStart != null ? met(k.etaStart) : "–"}</td>
+                  <td className="num">{k.socAfterWh != null ? `${fmt(k.socAfterWh)} Wh` : "–"}</td>
+                  <td className={`num ${m != null && m < 0 ? "state-danger" : ""}`}>
+                    {m == null ? "–" : `${m >= 0 ? "+" : ""}${fmt(m)}`}
+                    {m != null && m < 0 && <span className="below"> below reserve</span>}
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       )}
@@ -341,6 +416,7 @@ const TAB_LABEL: Record<Tab, string> = {
 
 export function TabbedViews({ state }: { state: State }) {
   const tab = useConsole((s) => s.tab);
+  const stale = useStale();
   const counts: Partial<Record<Tab, number>> = {
     fleet: state.uavs.length,
     tasks: state.tasks.filter((t) => ["PENDING", "ASSIGNED", "IN_PROGRESS"].includes(t.status))
@@ -349,8 +425,12 @@ export function TabbedViews({ state }: { state: State }) {
   };
   const onKey = (e: React.KeyboardEvent) => {
     const i = TABS.indexOf(tab);
-    if (e.key === "ArrowRight") setTab(TABS[(i + 1) % TABS.length]!);
-    if (e.key === "ArrowLeft") setTab(TABS[(i + TABS.length - 1) % TABS.length]!);
+    const d = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+    if (!d) return;
+    const next = TABS[(i + d + TABS.length) % TABS.length]!;
+    setTab(next);
+    // roving tabindex: focus follows the selected tab (WAI-ARIA tabs pattern)
+    document.getElementById(`tab-${next}`)?.focus();
   };
   return (
     <>
@@ -371,7 +451,18 @@ export function TabbedViews({ state }: { state: State }) {
           </button>
         ))}
       </div>
-      <div className="panel-scroll" role="tabpanel" id="tab-panel" aria-labelledby={`tab-${tab}`}>
+      {stale && (
+        <p className="stale-note" role="status">
+          Not live · values as of {met(state.clock.t)}
+        </p>
+      )}
+      <div
+        className="panel-scroll"
+        role="tabpanel"
+        id="tab-panel"
+        aria-labelledby={`tab-${tab}`}
+        data-stale={stale}
+      >
         {tab === "fleet" && <FleetView uavs={state.uavs} />}
         {tab === "tasks" && <TaskView tasks={state.tasks} />}
         {tab === "energy" && <EnergyView state={state} />}

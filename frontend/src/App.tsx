@@ -1,7 +1,7 @@
 // The ops console shell (docs/design/shape/console.md): top bar, map, side column with the
 // pinned alert stack, time strip. Data and behaviour come from the 8A store.
 import { useEffect, useRef } from "react";
-import { applyTheme } from "./design/theme";
+import { ALERTS_VISIBLE, applyTheme } from "./design/theme";
 import { MapView } from "./map/MapView";
 import {
   armAddTask,
@@ -18,7 +18,14 @@ import { TopBar } from "./views/TopBar";
 import { OperationsSheet, useDeviceClass } from "./views/tablet";
 import { useWall } from "./views/useWall";
 import { CoverageSummary, WallFleetStrip } from "./views/wall";
-import { ActionsStrip, AddTaskForm, AlertsPanel, CourseCard, TabbedViews } from "./views/side";
+import {
+  ActionsStrip,
+  AddTaskForm,
+  AlertAnnouncer,
+  AlertsPanel,
+  CourseCard,
+  TabbedViews,
+} from "./views/side";
 
 /** `?fixture=<name>` streams a canned design state (PRD 8A.6). */
 function fixtureFromUrl(): string | null {
@@ -68,6 +75,7 @@ export function App({ autoConnect = true }: { autoConnect?: boolean }) {
     return (
       <main className="console" data-testid="console-root">
         <TopBar onAlerts={() => alertsRef.current?.focus()} />
+        <AlertAnnouncer />
         {state ? <AlertsPanel state={state} ref={alertsRef} /> : <div className="alerts" />}
         <ActionsStrip />
         <MapView />
@@ -92,9 +100,10 @@ export function App({ autoConnect = true }: { autoConnect?: boolean }) {
   return (
     <main className="console" data-testid="console-root" data-wall={wall}>
       <TopBar onAlerts={() => alertsRef.current?.focus()} />
+      <AlertAnnouncer />
       {wall && state && (
         <div className="wall-band" data-testid="wall-band">
-          <AlertsPanel state={state} ref={alertsRef} />
+          <AlertsPanel state={state} ref={alertsRef} cap={ALERTS_VISIBLE.wall} />
           <CoverageSummary state={state} />
         </div>
       )}
