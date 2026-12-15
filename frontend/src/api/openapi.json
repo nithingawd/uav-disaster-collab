@@ -703,6 +703,7 @@
               "pause",
               "speed",
               "seek",
+              "jump",
               "load",
               "algorithm"
             ],

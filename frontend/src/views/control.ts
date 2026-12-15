@@ -12,6 +12,10 @@ export function control(body: SimControl): void {
   });
 }
 
+export function jumpToEvent(event: LogEvent): void {
+  control({ action: "jump", t: event.t });
+}
+
 /** Events the strip offers as jump targets, by name. */
 const JUMP_NAME: Record<string, string> = {
   EVENT_UAV_FAILURE: "UAV failure",

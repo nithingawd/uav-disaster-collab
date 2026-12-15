@@ -32,8 +32,12 @@ figures are implemented. **Acceptance is still open.** See the
   HEAVY-03 was inside FIRE-02 when it appeared at 600 s. Nine hazard ticks
   preceded its simulated random failure at 609 s. There was one reserve
   violation. These observations still need review.
-- All 33 API tests passed after stream pacing was corrected. See the checklist
+- All 34 API tests passed after the stream pacing and replay fixes. See the checklist
   for measured delivery rates and the remaining startup gap.
+- The timeline and event log use [event jumps](../decisions/0026-replay-event-jumps.md).
+  A Chromium keyboard jump to the seed 1 SCOUT-03 failure at 2100 s paused at
+  2101 s with the UAV failed and its alert present. This is a functional check,
+  not a timed operator attempt.
 - Pending work includes real operator sessions, accessibility verification,
   cold-start latency analysis, and fresh multi-seed reports. Existing
   figures use the historical data. The Phase 5 and 6 aggregates have not

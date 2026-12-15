@@ -31,9 +31,9 @@ the console (all 3 must pass). Record every attempt, including failures.
    Play and speed (or prepare a replay at that time).
 4. Reset between participants: reload the page and restart the API.
 5. Stopwatch. Screen recording with the participant's consent.
-6. A printed grayscale screenshot for task 5. Generate it with the browser's print
-   preview in grayscale, or `magick in.png -colorspace Gray out.png`, at mission time
-   T+00:20:00 with one UAV selected.
+6. Print the [task 5 grayscale image](../../../proof/replay/operator-task-5-grayscale.png).
+   It shows the seed 1 replay at T+00:20:00 with VTOL-01 selected. Chromium
+   captured it in light mode at 1366×768 with achromatopsia emulation.
 
 ## Session script (read aloud)
 

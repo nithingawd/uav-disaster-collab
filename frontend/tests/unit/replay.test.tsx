@@ -71,7 +71,7 @@ describe("replay events", () => {
     fireEvent.keyDown(tick, { key: "Enter" });
     await waitFor(() => expect(bodies(fetch)).toHaveLength(1));
     const req = bodies(fetch)[0] as Request;
-    expect(await req.json()).toEqual({ action: "seek", t: 2100 });
+    expect(await req.json()).toEqual({ action: "jump", t: 2100 });
   });
 
   it("the event log lists the whole run in replay, with Jump", () => {

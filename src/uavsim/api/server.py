@@ -169,10 +169,11 @@ def create_app(
                 if req.speed is None:
                     raise ControlError("speed requires 'speed'")
                 s.speed = req.speed
-            elif req.action == "seek":
+            elif req.action in ("seek", "jump"):
                 if req.t is None:
-                    raise ControlError("seek requires 't'")
-                s.seek(req.t)
+                    raise ControlError(f"{req.action} requires 't'")
+                # Events at t are applied by the tick starting at t.
+                s.seek(req.t + s.engine.dt if req.action == "jump" else req.t)
             elif req.action == "algorithm":
                 if not req.algorithm:
                     raise ControlError("algorithm requires 'algorithm'")

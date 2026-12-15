@@ -5,7 +5,7 @@ import { scaleLinear } from "d3-scale";
 import { useState, type KeyboardEvent, type ReactElement } from "react";
 import type { State } from "../api/client";
 import { missionEvents, useConsole } from "../state/store";
-import { control, jumpLabel } from "./control";
+import { control, jumpLabel, jumpToEvent } from "./control";
 import { met } from "./format";
 
 function mark(type: string, x: number, alert: boolean): ReactElement {
@@ -65,11 +65,11 @@ export function TimeStrip({ state }: { state: State }) {
                 role="button"
                 tabIndex={0}
                 aria-label={label}
-                onClick={() => seek(e.t)}
+                onClick={() => jumpToEvent(e)}
                 onKeyDown={(k: KeyboardEvent) => {
                   if (k.key !== "Enter" && k.key !== " ") return;
                   k.preventDefault();
-                  seek(e.t);
+                  jumpToEvent(e);
                 }}
               >
                 <title>{label}</title>

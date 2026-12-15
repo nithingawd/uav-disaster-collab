@@ -2,7 +2,7 @@
 // components, event log with jump-to-event in replay).
 import type { State } from "../api/client";
 import { missionEvents, select, useConsole } from "../state/store";
-import { control } from "./control";
+import { jumpToEvent } from "./control";
 import { fmt, met } from "./format";
 
 const REASON: Record<string, string> = {
@@ -155,11 +155,7 @@ export function MissionView({ state }: { state: State }) {
                 </span>
               </span>
               {replay ? (
-                <button
-                  type="button"
-                  className="btn btn-sm"
-                  onClick={() => control({ action: "seek", t: e.t })}
-                >
+                <button type="button" className="btn btn-sm" onClick={() => jumpToEvent(e)}>
                   Jump
                 </button>
               ) : (

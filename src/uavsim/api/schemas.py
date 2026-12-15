@@ -276,7 +276,7 @@ class ActionResult(_Model):
 
 
 class SimControl(_Model):
-    action: Literal["play", "pause", "speed", "seek", "load", "algorithm"]
+    action: Literal["play", "pause", "speed", "seek", "jump", "load", "algorithm"]
     speed: float | None = Field(default=None, gt=0, le=200)
     t: float | None = Field(default=None, ge=0)
     run_id: str | None = None

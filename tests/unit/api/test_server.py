@@ -13,6 +13,7 @@ from uavsim.api.server import create_app, openapi_schema
 from uavsim.api.sim_control import MAX_CHECKPOINTS, REPLAY_SPEED, SimSession, met, reserve_text
 from uavsim.api.stream import Differ, build_state
 from uavsim.core.config import load_config
+from uavsim.core.types import Event, EventType
 from uavsim.sim.runner import run, with_overrides
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -143,6 +144,22 @@ def test_replay_seek_backwards_matches_forward_run():
     assert s.t == pytest.approx(40.0)
     s.seek(90.0)
     assert {a.id: a.uav.pos for a in s.engine._order} == pos_fwd
+
+
+def test_replay_jump_includes_the_failure_at_the_selected_time():
+    session = SimSession(_cfg(), mode="replay")
+    uid = "SCOUT-03"
+    session.engine.events.push(Event(1.0, EventType.UAV_FAILURE, {"uav": uid, "cause": "test"}))
+    with TestClient(create_app(session, start_thread=False)) as c:
+        assert c.post("/sim/control", json={"action": "seek", "t": 1}).json()["t"] == 1
+        assert session.engine.agents[uid].alive
+        result = c.post("/sim/control", json={"action": "jump", "t": 1})
+        assert result.status_code == 200
+        assert result.json()["t"] == 1 + session.engine.dt
+        assert not session.engine.agents[uid].alive
+        assert any(
+            a.kind == "uav_failure" and a.subject == uid for a in build_state(session).alerts
+        )
 
 
 def test_replay_checkpoints_stay_bounded():

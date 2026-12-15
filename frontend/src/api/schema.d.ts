@@ -505,7 +505,7 @@ export interface components {
              * Action
              * @enum {string}
              */
-            action: "play" | "pause" | "speed" | "seek" | "load" | "algorithm";
+            action: "play" | "pause" | "speed" | "seek" | "jump" | "load" | "algorithm";
             /** Algorithm */
             algorithm?: string | null;
             /** Run Id */
