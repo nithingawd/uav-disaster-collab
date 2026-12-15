@@ -37,12 +37,25 @@ jobs:
       - run: npm ci
       - name: Lint
         run: npm run lint && npm run format:check
+      - name: Check colour and size literals outside the design system
+        working-directory: .
+        run: |
+          if git grep -nEIi '#[0-9a-f]{3,8}\b|[0-9](px|rem|em|vh|vw)\b|(rgba?|hsla?|oklch)\( *[0-9]' \
+            -- frontend/src ':!frontend/src/design/**' src/uavsim/viz ':!src/uavsim/viz/style.py'; then
+            exit 1
+          else
+            test "$?" = 1
+          fi
       - name: Type-check
         run: npm run typecheck
       - name: Tests
         run: npm test
       - name: Build
         run: npm run build
+      - uses: astral-sh/setup-uv@v6
+      - name: Install backend for Playwright
+        working-directory: .
+        run: uv sync --locked
       - name: E2E
         run: npx playwright install --with-deps chromium && npm run test:e2e
       - name: Design lint

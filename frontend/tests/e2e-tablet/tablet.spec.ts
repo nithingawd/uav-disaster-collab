@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { openConsole } from "../openConsole";
 import { mkdirSync, writeFileSync } from "node:fs";
 
 // Field-tablet layout (PRD 21.3, 21.4 item 10, 8B.9 adapt): its own composition in both
@@ -36,7 +37,7 @@ async function measure(page: Page): Promise<Box[]> {
 
 async function open(page: Page, fixture: string, theme = "dark") {
   await page.addInitScript((t) => localStorage.setItem("uavsim.theme", t), theme);
-  await page.goto(`/?fixture=${fixture}`);
+  await openConsole(page, `/?fixture=${fixture}`);
   await expect(page.getByTestId("connection")).toContainText("stream open");
   await expect(page.getByTestId("fleet-view").locator("tbody tr").first()).toBeVisible();
 }

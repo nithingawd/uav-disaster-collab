@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { openConsole } from "../openConsole";
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -14,7 +15,7 @@ async function openReplayMenu(page: Page) {
 }
 
 async function loadRun(page: Page) {
-  await page.goto("/");
+  await openConsole(page, "/");
   await expect(page.getByTestId("connection")).toContainText("stream open");
   await openReplayMenu(page);
   const pick = page.getByLabel("Saved run to replay");

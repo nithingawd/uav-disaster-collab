@@ -12,7 +12,7 @@ export default defineConfig({
   webServer: [
     {
       command:
-        "VITE_API_URL=http://127.0.0.1:8500 npm run build && npx vite preview --port 4223 --strictPort",
+        "VITE_API_URL=http://127.0.0.1:8500 npm run build && npx vite preview --host 127.0.0.1 --port 4223 --strictPort",
       url: "http://127.0.0.1:4223",
       reuseExistingServer: true,
     },

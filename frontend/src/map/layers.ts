@@ -11,7 +11,7 @@ import { IconLayer, PathLayer, PolygonLayer, ScatterplotLayer, TextLayer } from 
 import type { Plan, State, Task, Uav, WorldStatic } from "../api/client";
 import { MAP_GEO, ink, mapSizes, type InkName, type ThemeName } from "../design/theme";
 import type { EntityKind, LayerId, Selection } from "../state/store";
-import { classShape, getAtlas, type PatternName } from "./atlas";
+import { classShape, getAtlas, type PatternName } from "../design/atlas";
 import { courseControls } from "./course";
 
 type XY = [number, number];

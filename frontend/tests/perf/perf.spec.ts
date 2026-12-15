@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { openConsole } from "../openConsole";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 
 // Rendering budget (PRD 21.4 item 13): >= 5 FPS at 13 UAVs, >= 2 FPS at 40 UAVs / 200 tasks,
@@ -45,7 +46,7 @@ for (const c of CASES)
     let messages = 0;
     page.on("websocket", (ws) => ws.on("framereceived", () => messages++));
     const t0 = Date.now();
-    await page.goto(c.url);
+    await openConsole(page, c.url);
     await expect(page.getByTestId("fleet-view").locator("tbody tr").first()).toBeVisible();
     await expect(page.getByTestId("map").locator("canvas")).toBeVisible();
     const wallMs = Date.now() - t0;

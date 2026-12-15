@@ -1,9 +1,10 @@
 import { expect, test, type Page } from "@playwright/test";
+import { openConsole } from "../openConsole";
 
 // The command-centre wall layout at 2560 x 1440 (config default), dark theme.
 
 async function open(page: Page, fixture: string) {
-  await page.goto(`/?fixture=${fixture}`);
+  await openConsole(page, `/?fixture=${fixture}`);
   await expect(page.getByTestId("connection")).toContainText("stream open");
 }
 
