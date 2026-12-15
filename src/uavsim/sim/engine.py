@@ -1006,14 +1006,15 @@ class SimEngine:
         pos = {a.id: a.uav.pos for a in self._order if a.alive}
         w = self.world
         self._groups = self.coord.groups(w.comm_graph, w.visible_tasks(), self._dark, pos)
-        ready = ({a.id for a in self._order if a.interruptible()} | set(busy)) - self.grounded
+        excluded = self.grounded | {a.id for a in self._order if a.takeoff_blocked()}
+        ready = ({a.id for a in self._order if a.interruptible()} | busy) - excluded
         groups = [g for g in self._groups if ready & g.uav_ids]
         if not groups:
             return False
         self._allocations += 1
         self._round_kind = kind
         for g in groups:
-            mine = busy & g.uav_ids
+            mine = (busy & g.uav_ids) - excluded
             released: set[str] = set()
             for uid in mine:
                 a = self.agents[uid]
@@ -1021,7 +1022,7 @@ class SimEngine:
             ids = g.task_ids if g.task_ids is None else g.task_ids | released
             snap = self.world.snapshot(
                 progress,
-                planning_group=g.uav_ids - self.grounded,
+                planning_group=g.uav_ids - excluded,
                 task_ids=ids,
                 replan_busy=mine,
             )

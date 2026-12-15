@@ -733,14 +733,25 @@ class UAVAgent:
             )
         return max(used, _EPS) if self.route else used
 
+    def takeoff_blocked(self) -> bool:
+        """A live hazard covers the current pad, even if a slot was granted earlier."""
+        return (
+            on_ground(self.path_pos)
+            and self.ctx.no_takeoff is not None
+            and self.ctx.no_takeoff(self.path_pos)
+        )
+
     def _cleared_for_takeoff(self, t: float) -> bool:
         """On a pad and about to climb: ask the station for a departure slot."""
-        if self._takeoff_cleared or not self.route or not on_ground(self.path_pos):
+        if not self.route or not on_ground(self.path_pos):
             return True
         if self.route[0].z <= self.path_pos.z + 1e-6:
             return True
-        if self.ctx.no_takeoff is not None and self.ctx.no_takeoff(self.path_pos):
+        if self.takeoff_blocked():
+            self._takeoff_cleared = False
             return False
+        if self._takeoff_cleared:
+            return True
         st = self.ctx.stations
         sid = st.near(self.path_pos, _STATION_MATCH_M)
         interval = self.acfg.departure_interval_s

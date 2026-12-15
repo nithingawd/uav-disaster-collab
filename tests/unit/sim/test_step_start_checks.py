@@ -101,3 +101,21 @@ def test_station_with_a_pad_inside_the_route_check_is_unusable_for_planning():
     eng._sync_stations(eng.world.t)
 
     assert not eng.scheduler.station("S1").online
+
+
+def test_blocked_pad_is_excluded_from_allocation_until_clear(monkeypatch):
+    eng = build_engine(load_config(REPO_ROOT / "configs/default.yaml", REPO_ROOT))
+    a = eng.agents["HEAVY-03"]
+    blocked = a.uav.pos
+    groups = []
+    monkeypatch.setattr(
+        eng, "_allocate_group", lambda t, g, snap, busy: groups.append(snap.planning_group)
+    )
+    eng.actx.no_takeoff = lambda p: p == blocked
+
+    assert eng.run_round(0, frozenset(), "FULL")
+    assert groups and all(a.id not in group for group in groups)
+    eng.actx.no_takeoff = lambda p: False
+    groups.clear()
+    assert eng.run_round(1, frozenset(), "FULL")
+    assert any(a.id in group for group in groups)

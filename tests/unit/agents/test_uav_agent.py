@@ -271,3 +271,12 @@ def test_truncate_after_index_keeps_steps_through_it(engine):
     a.truncate_after(1, 0.0, "merge")  # keep GOTO + DO_TASK of ASS-01
     assert len(a.plan.steps) == 2
     assert t1.status == TaskStatus.ASSIGNED and t2.status == TaskStatus.PENDING
+
+
+def test_departure_slot_does_not_override_a_new_pad_hazard(engine):
+    a = _agent(engine)
+    p = a.path_pos
+    a.route = [Vec3(p.x, p.y, 90)]
+    assert a._cleared_for_takeoff(0)
+    engine.actx.no_takeoff = lambda pos: pos == p
+    assert not a._cleared_for_takeoff(1)

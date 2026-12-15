@@ -2,6 +2,20 @@
 
 Date: 2026-11-30
 
+## Integration check, 2026-12-15
+
+The historical CSV files and the tables below disagree. The 180-row blackout
+CSV contains one collision (central_noblackout seed 10), two invalid plans
+(central_blackout seed 30) and no depletions. The full-connectivity CSV has
+one invalid plan each for eai_central seeds 1 and 10. Those two full-connectivity
+runs passed on the incoming branch. Seed 30 still reproduced both invalid
+plans and one hazard incursion tick. See [ADR 0025](../decisions/0025-blocked-pad-departures.md).
+
+After the fix, full-length, validated reruns of central_blackout seed 30 and
+central_noblackout seed 10 had zero collisions, depletions, invalid plans
+and incursion ticks. Keep these targeted checks separate from the historical
+statistics. Recompute all variants together before using their estimates.
+
 ## What was built
 
 Design decisions are in ADR 0013 (D1–D10 plus the changes made during implementation and
@@ -151,8 +165,7 @@ After the fixes: `pytest -q` **616 passed** in 16 min 15 s; ruff and mypy clean.
 2. **`relay_role` costs throughput.** Two UAVs stop flying surveys.
 3. **Information model (I5).** A frozen per-group task view, as of the last GCS contact,
    would make the duplicate-claim guard and the merge do real work.
-4. `central_blackout` plans rejected by the validator ("GOTO crosses a hazard"). The
-   validator caught them, so they were never flown.
+4. The seed 30 blocked-pad case is fixed in ADR 0025. Full acceptance reruns remain pending.
 5. The Phase 3 4D deconfliction (ADR 0007) is still not used at dispatch. Separation in
    flight relies on the reflexes only (Phase 7 replanning).
 6. **A mutual vertical hold only postpones a conflict** (ADR 0018). No unsafe case is known.
