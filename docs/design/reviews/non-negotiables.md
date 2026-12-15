@@ -26,8 +26,15 @@ The 10 s samples counted 47.7 animation callbacks/s live, 60.1 on the nominal
 fixture and 54.8 at 40 UAVs and 200 tasks. First fleet rows appeared in
 963, 1025 and 948 ms respectively. Browser callbacks measure rendering capacity.
 The live stream delivered 3.0 messages/s during this sample against a 5 Hz target.
-Repeat on representative hardware under controlled load before claiming sustained
-live updates. The sample was taken during integration, before the pad fix.
+This browser sample predates the pad and stream timing fixes.
+
+A separate local WebSocket measurement used 13 UAVs on the default live run,
+at normal speed for 65 s. The API used to sleep a full period after building and
+sending the frame. Counting that work toward the same period raised throughput
+after the first 10 s from 4.64 to 5.01 messages/s (256 vs 276 messages over
+about 55 s). Including startup, rates were 4.43 and 4.77 messages/s. The
+longest gap after the fix was 3.38 s during startup. This measures API delivery,
+not screen paints. Repeat on representative hardware before final sign-off.
 
 ## Reproduction
 

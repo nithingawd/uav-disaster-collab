@@ -19,13 +19,23 @@ figures are implemented. **Acceptance is still open.** See the
   Fast Refresh warnings. Impeccable detect returned an empty list.
 - Run the Linux Chromium fixture comparisons with
   `cd frontend && npx playwright test -c playwright.visual.config.ts`.
-  The suite fixes wall time in the browser and stream for deterministic
+  All seven Linux comparisons passed. The suite fixes wall time in the browser and stream for deterministic
   screenshots while retaining the disconnected fixture's age.
 - Python CI selection before ADR 0025 passed 633 tests with 76 slow deselected.
   After ADR 0025 the two affected unit files passed 21 tests. Ruff and mypy
   passed. See [Phase 6](phase-6.md) for the targeted simulation checks.
+- The Phase 7 scripted-event latency and churn test passed. The four Phase 6
+  regression cases passed on the fixed engine. Generating figures from those
+  diagnostic runs produced 12 PDF/PNG pairs and a contact sheet. This was a
+  rendering check only.
+- The seed 1 default replay had no collisions, invalid plans or depletions.
+  HEAVY-03 was inside FIRE-02 when it appeared at 600 s. Nine hazard ticks
+  preceded its simulated random failure at 609 s. There was one reserve
+  violation. These observations still need review.
+- All 33 API tests passed after stream pacing was corrected. See the checklist
+  for measured delivery rates and the remaining startup gap.
 - Pending work includes real operator sessions, accessibility verification,
-  sustained live stream measurements, and fresh multi-seed reports. Existing
+  cold-start latency analysis, and fresh multi-seed reports. Existing
   figures use the historical data. The Phase 5 and 6 aggregates have not
   been recomputed after the simulator fixes.
 

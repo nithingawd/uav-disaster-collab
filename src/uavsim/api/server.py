@@ -5,11 +5,12 @@ is advanced by a ``SimThread``; ``WS /stream`` sends a full state, then deltas a
 ``rate_hz`` (default 5 Hz). ``?fixture=<name>`` streams a canned state instead.
 """
 
-import asyncio
 import json
+from asyncio import sleep, to_thread
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from pathlib import Path
+from time import monotonic
 from typing import Annotated, Any, TypeVar
 
 from fastapi import FastAPI, HTTPException, Query, WebSocket, WebSocketDisconnect
@@ -199,6 +200,7 @@ def create_app(
         session: SimSession | None = None
         try:
             while True:
+                deadline = monotonic() + period
                 if fixture_name is not None:
                     if fixture_name not in FIXTURES:
                         await ws.close(code=4404, reason=f"unknown fixture {fixture_name}")
@@ -208,10 +210,10 @@ def create_app(
                     cur = hub.get()
                     if cur is not session:  # a new run was loaded: start with a full state
                         differ, session = Differ(), cur
-                    st = await asyncio.to_thread(build_state, cur)
+                    st = await to_thread(build_state, cur)
                 msg = differ.next(st)
                 await ws.send_text(msg.model_dump_json())
-                await asyncio.sleep(period)
+                await sleep(max(0.0, deadline - monotonic()))
         except WebSocketDisconnect:
             return
 

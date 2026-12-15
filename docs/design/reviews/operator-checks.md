@@ -19,9 +19,14 @@ the console (all 3 must pass). Record every attempt, including failures.
 
 1. A laptop at 1366×768 or larger, the console in Chromium at 100 % zoom, dark theme
    (the default).
-2. Start the API: `uv run uavsim dashboard` (live session, default scenario seed 1). For
-   task 7, also have a saved run available: `uv run uavsim run --config configs/default.yaml`
-   writes one to `runs/`.
+2. From the repository root, run `uv run uavsim run --seed 1 --validate-plans`
+   once to prepare the task 7 replay. The default config uses seed 42. Use the
+   saved config for the live session too. Replace `<run_id>` with the directory
+   name printed by that command.
+
+   ```bash
+   uv run uavsim dashboard --config "runs/<run_id>/config.yaml"
+   ```
 3. For tasks 1–6, use the live session. Move the clock to the stated mission time with
    Play and speed (or prepare a replay at that time).
 4. Reset between participants: reload the page and restart the API.

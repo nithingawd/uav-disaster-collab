@@ -7,6 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from uavsim.api import schemas as sch
+from uavsim.api import server
 from uavsim.api.fixtures import FIXTURES, fixture
 from uavsim.api.server import create_app, openapi_schema
 from uavsim.api.sim_control import MAX_CHECKPOINTS, REPLAY_SPEED, SimSession, met, reserve_text
@@ -178,6 +179,22 @@ def test_stream_sends_full_state_then_deltas(client, live):
         assert second.kind == "delta" and second.seq == 2
         third = sch.Delta.model_validate_json(ws.receive_text())
         assert third.kind == "delta"
+
+
+@pytest.mark.parametrize(("work", "delay"), [(0.04, 0.16), (0.25, 0.0)])
+def test_stream_period_includes_frame_processing(client, monkeypatch, work, delay):
+    times = iter([0.0, work])
+    monkeypatch.setattr(server, "monotonic", lambda: next(times))
+    waits = []
+
+    async def stop_after_frame(seconds):
+        waits.append(seconds)
+        raise server.WebSocketDisconnect()
+
+    monkeypatch.setattr(server, "sleep", stop_after_frame)
+    with client.websocket_connect("/stream?fixture=nominal") as ws:
+        ws.receive_text()
+    assert waits == pytest.approx([delay])
 
 
 def test_differ_sends_only_changed_entities():
