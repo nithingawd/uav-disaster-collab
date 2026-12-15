@@ -5,7 +5,7 @@ covers only the behaviour described here.
 
 | Item | Evidence and remaining work |
 |---|---|
-| 1. Alert visibility and persistence | `test_alerts_persist_until_acknowledged`, App alert ordering tests, tablet tab checks and wall band test. Exercise acknowledgement of all six alert types with operators. |
+| 1. Alert visibility and persistence | API tests cover persistence, acknowledgement during an ongoing condition and a later recurrence. Chromium confirmed keyboard acknowledgement of SAR-01 during a live run. App ordering, tablet tab and wall band checks pass. Exercise all six alert types with operators. |
 | 2. Semantic consistency | `DESIGN.md` defines the alert and course inks. Review all states in both themes with the figures. |
 | 3. Non-colour cues | The atlas defines patterns and marker shapes, the map uses risk rings, and the fleet table uses text. Grayscale operator task 5 remains open. |
 | 4. Battery and reserve | App tests check numeric values and reserves. The wall suite checks numeric charge ordering and visibility. |
@@ -13,7 +13,7 @@ covers only the behaviour described here.
 | 6. Stale data | The disconnected E2E test waits for both the connection warning and the map age. App unit tests cover stale data. |
 | 7. Confirmation and undo | Grounding and undo pass in Chromium. The API test covers cancellation and undo. Verify the full 10 s window and critical cancellation in operator sessions. |
 | 8. Research controls | App tests check algorithm visibility. The API also checks research mode. |
-| 9. Accessibility | WCAG 2.2 AA and colour-vision simulations for both themes remain unverified. A clean design scan alone cannot establish compliance. |
+| 9. Accessibility | With reduced motion enabled, the SAR-01 warning stayed visible under Chromium protanopia, deuteranopia and tritanopia emulation in both themes at 1366×768. This spot check leaves other states, map readability and full WCAG 2.2 AA verification open. |
 | 10. Keyboard and touch | Tab focus test and both tablet touch-target measurements pass. A full keyboard-only walkthrough remains open. |
 | 11. Motion | `console.css` includes reduced-motion overrides. Flash frequency needs manual verification. |
 | 12. Numeric stability | Tabular numerals are enabled. Check layout shift with a live clock and long IDs. |

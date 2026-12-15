@@ -10,7 +10,14 @@ from uavsim.api import schemas as sch
 from uavsim.api import server
 from uavsim.api.fixtures import FIXTURES, fixture
 from uavsim.api.server import create_app, openapi_schema
-from uavsim.api.sim_control import MAX_CHECKPOINTS, REPLAY_SPEED, SimSession, met, reserve_text
+from uavsim.api.sim_control import (
+    MAX_CHECKPOINTS,
+    REPLAY_SPEED,
+    AlertBook,
+    SimSession,
+    met,
+    reserve_text,
+)
 from uavsim.api.stream import Differ, build_state
 from uavsim.core.config import load_config
 from uavsim.core.types import Event, EventType
@@ -106,6 +113,54 @@ def test_alerts_persist_until_acknowledged(client, live):
     assert any(x["id"] == a["id"] for x in client.get("/state").json()["alerts"])
     assert client.post(f"/alerts/{a['id']}/ack").json()["acked"]
     assert client.post("/alerts/NOPE/ack").status_code == 404
+
+
+def test_acknowledged_critical_task_only_alerts_again_after_condition_clears():
+    s = SimSession(_cfg())
+    s.engine.grounded.update(s.engine.agents)
+    task = s.engine.world.tasks["SAR-01"]
+
+    def alerts():
+        return [a for a in s.alerts.listing() if a.subject == task.id]
+
+    s.advance_to(s.cfg.replanning.batch_interval_s - 1)
+    assert not alerts()
+    s.step()
+    (first,) = alerts()
+    assert first.kind == "critical_unassigned"
+    s.ack(first.id)
+    s.step()
+    assert alerts() == [first] and first.acked
+    task.priority = 4
+    s.step()
+    task.priority = 5
+    s.step()
+    second, previous = alerts()
+    assert previous == first and not second.acked
+
+
+def test_recurring_condition_keeps_one_unacknowledged_alert():
+    book = AlertBook()
+    book.raise_("station_offline", "S1", 1)
+    book.clear_condition("station_offline", "S1")
+    book.raise_("station_offline", "S1", 2)
+    (first,) = book.listing()
+    book.ack(first.id)
+    book.raise_("station_offline", "S1", 3)
+    assert book.listing() == [first]
+    book.clear_condition("station_offline", "S1")
+    book.raise_("station_offline", "S1", 4)
+    assert [a.t for a in book.listing()] == [4, 1]
+
+
+def test_new_replan_failure_after_acknowledgement():
+    book = AlertBook()
+    book.raise_("replan_failure", "SCOUT-01", 1)
+    book.raise_("replan_failure", "SCOUT-01", 2)
+    (first,) = book.listing()
+    book.ack(first.id)
+    book.raise_("replan_failure", "SCOUT-01", 3)
+    assert [a.t for a in book.listing()] == [3, 1]
 
 
 def test_operator_actions_and_seek_are_refused_in_replay(tmp_path):

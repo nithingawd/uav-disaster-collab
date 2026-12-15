@@ -91,12 +91,18 @@ class AlertBook:
     alerts: dict[str, sch.Alert] = field(default_factory=dict)
     _seq: "itertools.count[int]" = field(default_factory=itertools.count)
     _open: dict[tuple[str, str], str] = field(default_factory=dict)
+    _active: set[tuple[str, str]] = field(default_factory=set)
 
     def raise_(
         self, kind: sch.AlertKind, subject: str, t: float, *, dedupe: bool = True, **info: str
     ) -> None:
         """Raise an alert; ``info`` fills the message (``at`` defaults to ``t`` as T+)."""
         key = (kind, subject)
+        # Continuous conditions rearm on recovery. Discrete events have no recovery tick.
+        if dedupe and kind in ("critical_unassigned", "reserve_risk", "station_offline"):
+            if key in self._active:
+                return
+            self._active.add(key)
         if dedupe and key in self._open and not self.alerts[self._open[key]].acked:
             return
         aid = f"A{next(self._seq):05d}"
@@ -107,10 +113,8 @@ class AlertBook:
         self._open[key] = aid
 
     def clear_condition(self, kind: str, subject: str) -> None:
-        """The condition ended; a recurrence raises a new alert once this one is acked."""
-        aid = self._open.get((kind, subject))
-        if aid is not None and self.alerts[aid].acked:
-            del self._open[(kind, subject)]
+        """Rearm the condition without dismissing an unacknowledged alert."""
+        self._active.discard((kind, subject))
 
     def ack(self, aid: str) -> sch.Alert:
         a = self.alerts.get(aid)
@@ -315,11 +319,13 @@ class SimSession:
                 self.alerts.clear_condition("reserve_risk", a.id)
         crit_age = self.cfg.replanning.batch_interval_s
         for task in eng.world.visible_tasks().values():
-            if task.priority < CRITICAL:
-                continue
-            if task.status == TaskStatus.PENDING and t - task.release_time >= crit_age:
+            if (
+                task.priority >= CRITICAL
+                and task.status == TaskStatus.PENDING
+                and t - task.release_time >= crit_age
+            ):
                 self.alerts.raise_("critical_unassigned", task.id, t, at=met(task.release_time))
-            elif task.status != TaskStatus.PENDING:
+            else:
                 self.alerts.clear_condition("critical_unassigned", task.id)
         self._run_due_actions()
         self._sample_tracks()

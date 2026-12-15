@@ -32,8 +32,20 @@ figures are implemented. **Acceptance is still open.** See the
   HEAVY-03 was inside FIRE-02 when it appeared at 600 s. Nine hazard ticks
   preceded its simulated random failure at 609 s. There was one reserve
   violation. These observations still need review.
-- All 34 API tests passed after the stream pacing and replay fixes. See the checklist
-  for measured delivery rates and the remaining startup gap.
+- All 37 API tests passed after the alert, stream pacing and replay fixes. See the
+  checklist for measured delivery rates and the remaining startup gap.
+- In the default seed 42 run, priority-5 search task SAR-01 was still pending
+  30 simulated seconds after release. At initial allocation all six scouts and
+  both VTOLs failed the battery reserve check for the full sweep, including
+  the planner's full-pack check from the nearest station. SCOUT-01 would
+  finish with 48.0 Wh against a required 72.9 Wh. The planner and scenario
+  are unchanged.
+- Acknowledging SAR-01 at 30 s used to produce another alert at 31 s.
+  Acknowledgement now silences the same continuous condition until it clears.
+  In Chromium, keyboard acknowledgement at 39 s left one acknowledged alert
+  and a pending task at 67 s. A regression test covers a new occurrence
+  after the task priority drops and rises again. Repeated warnings for one
+  condition share a single outstanding alert until acknowledgement.
 - The timeline and event log use [event jumps](../decisions/0026-replay-event-jumps.md).
   A Chromium keyboard jump to the seed 1 SCOUT-03 failure at 2100 s paused at
   2101 s with the UAV failed and its alert present. This is a functional check,
