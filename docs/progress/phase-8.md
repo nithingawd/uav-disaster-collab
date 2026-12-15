@@ -1,7 +1,35 @@
 # Phase 8: Ops Console and Report Figures
 
-Date: 2026-12-02. This file covers **8A (engineering)**. 8B (Impeccable design) has not
-started and is added here when it is done.
+## 8B integration, 2026-12-15
+
+The console, tablet and wall layouts, replay export, design tokens and report
+figures are implemented. **Acceptance is still open.** See the
+[15-item checklist](../design/reviews/non-negotiables.md) and the
+[participant protocol](../design/reviews/operator-checks.md).
+
+- The frontend CI job now installs the locked Python backend for Playwright.
+  Performance and replay previews explicitly bind their IPv4 readiness address.
+- The add-task test verifies the HTTP 201 response, pending state and the same
+  task ID after Play. The stale-state test requires the disconnected warning
+  and map age. Browser startup waits for the first state. The performance
+  suite independently retains its 3 s initial-state limit.
+- Local frontend checks passed for type checking, formatting, build, 37 unit
+  tests, 5 console checks, 23 tablet checks, 4 wall checks, 2 replay checks
+  and 3 performance cases. Wall proof capture is opt-in. ESLint reported four
+  Fast Refresh warnings. Impeccable detect returned an empty list.
+- Run the Linux Chromium fixture comparisons with
+  `cd frontend && npx playwright test -c playwright.visual.config.ts`.
+  The suite fixes wall time in the browser and stream for deterministic
+  screenshots while retaining the disconnected fixture's age.
+- Python CI selection before ADR 0025 passed 633 tests with 76 slow deselected.
+  After ADR 0025 the two affected unit files passed 21 tests. Ruff and mypy
+  passed. See [Phase 6](phase-6.md) for the targeted simulation checks.
+- Pending work includes real operator sessions, accessibility verification,
+  sustained live stream measurements, and fresh multi-seed reports. Existing
+  figures use the historical data. The Phase 5 and 6 aggregates have not
+  been recomputed after the simulator fixes.
+
+The following sections record the 8A handoff on 2026-12-02.
 
 ## 8A: What was built
 
@@ -63,7 +91,7 @@ PRD 21.4 behaviour that 8A implements (8B decides how it looks):
   because the simulator has no geographic coordinates. 8B can add a basemap layer.
 - `uavsim replay --export mp4` (8B.13) is not part of 8A.
 
-## Open issues
+## Open issues at the 8A handoff
 
 1. **`npx impeccable detect` not run.** The package is not installed locally, and
    fetching it with `npx --yes` was blocked in this session. A manual grep found no style

@@ -1,0 +1,44 @@
+{
+  "nominal-live": {
+    "case": "nominal-live",
+    "url": "/",
+    "firstStateMs": 963,
+    "mapCanvasMs": 102,
+    "loadEventMs": 85,
+    "firstStateWithRunnerMs": 3970,
+    "fps": 47.7,
+    "glClearsPerS": 6.4,
+    "streamMsgsPerS": 3,
+    "longTasks": 25,
+    "longTaskMaxMs": 986,
+    "longTaskTotalMs": 2537
+  },
+  "stress_40": {
+    "case": "stress_40",
+    "url": "/?fixture=stress_40",
+    "firstStateMs": 948,
+    "mapCanvasMs": 85,
+    "loadEventMs": 74,
+    "firstStateWithRunnerMs": 4572,
+    "fps": 54.8,
+    "glClearsPerS": 10,
+    "streamMsgsPerS": 4.9,
+    "longTasks": 1,
+    "longTaskMaxMs": 444,
+    "longTaskTotalMs": 444
+  },
+  "nominal-fixture": {
+    "case": "nominal-fixture",
+    "url": "/?fixture=nominal",
+    "firstStateMs": 1025,
+    "mapCanvasMs": 98,
+    "loadEventMs": 85,
+    "firstStateWithRunnerMs": 4684,
+    "fps": 60.1,
+    "glClearsPerS": 10,
+    "streamMsgsPerS": 5,
+    "longTasks": 0,
+    "longTaskMaxMs": 0,
+    "longTaskTotalMs": 0
+  }
+}

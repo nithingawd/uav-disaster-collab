@@ -20,10 +20,9 @@ test("a disconnected fixture is marked stale", async ({ page }) => {
 });
 
 test("operator adds a task by clicking the map (US-01)", async ({ page }) => {
+  test.setTimeout(60_000);
   await openConsole(page, "/");
   await expect(page.getByTestId("connection")).toContainText("stream open");
-  // An added task arrives on the next sim tick, so the sim must be running.
-  await page.getByTestId("controls").getByRole("button", { name: "Play" }).click();
   await page.getByTestId("map").getByRole("button", { name: "Add task" }).click();
   const map = page.getByTestId("map").locator("canvas");
   const box = (await map.boundingBox())!;
@@ -31,10 +30,22 @@ test("operator adds a task by clicking the map (US-01)", async ({ page }) => {
   const form = page.getByTestId("add-task");
   await expect(form.getByLabel("x m")).not.toHaveValue("");
   await form.getByLabel("Priority").fill("5");
+  const created = page.waitForResponse(
+    (r) => r.url().endsWith("/tasks") && r.request().method() === "POST",
+  );
   await form.getByRole("button", { name: "Add task" }).click();
+  const response = await created;
+  expect(response.status()).toBe(201);
+  const { id } = await response.json();
+  await expect(page.getByTestId("pending")).toContainText(`Task ${id} submitted`);
   await page.getByRole("tab", { name: /Tasks/ }).click();
-  await expect(page.getByTestId("task-view")).toContainText(/OP-\d+/);
   const controls = page.getByTestId("controls");
+  // The first tick releases the queued task and can compile the route planner on cold CI runners.
+  await controls.getByRole("button", { name: "Play", exact: true }).click();
+  await expect(page.getByTestId("task-view").getByText(id, { exact: true })).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect(page.getByTestId("pending")).not.toContainText(id);
   await controls.getByRole("button", { name: "Pause" }).click();
   await expect(controls.getByRole("button", { name: "Play", exact: true })).toBeVisible();
 });
