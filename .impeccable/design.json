@@ -1,0 +1,1117 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-02T00:00:00Z",
+  "title": "Design System: Disaster Response UAV Ops Console",
+  "extensions": {
+    "colorMeta": {
+      "ground": {
+        "role": "neutral",
+        "displayName": "Night Ground",
+        "canonical": "#0F1411",
+        "tonalRamp": [
+          "#232926",
+          "#3C4941",
+          "#536A5C",
+          "#698B77",
+          "#89A494",
+          "#AABBB1",
+          "#CDD5D0",
+          "#F1F3F2"
+        ]
+      },
+      "surface": {
+        "role": "neutral",
+        "displayName": "Surface",
+        "canonical": "#141A16",
+        "tonalRamp": [
+          "#232925",
+          "#3C4840",
+          "#54695B",
+          "#6B8A75",
+          "#8AA392",
+          "#ABBAB0",
+          "#CDD5D0",
+          "#F1F3F2"
+        ]
+      },
+      "surface-raised": {
+        "role": "neutral",
+        "displayName": "Surface Raised",
+        "canonical": "#1A221C",
+        "tonalRamp": [
+          "#232925",
+          "#3C493F",
+          "#546959",
+          "#6A8A72",
+          "#8AA390",
+          "#ABBAAF",
+          "#CDD5CF",
+          "#F1F3F2"
+        ]
+      },
+      "surface-selected": {
+        "role": "neutral",
+        "displayName": "Surface Selected",
+        "canonical": "#232B3A",
+        "tonalRamp": [
+          "#21252C",
+          "#373F4E",
+          "#4B5872",
+          "#5D7198",
+          "#7F8FAE",
+          "#A4AEC1",
+          "#CACFD8",
+          "#F1F2F4"
+        ]
+      },
+      "rule": {
+        "role": "neutral",
+        "displayName": "Rule",
+        "canonical": "#28332B",
+        "tonalRamp": [
+          "#242925",
+          "#3D4840",
+          "#55685A",
+          "#6C8974",
+          "#8BA291",
+          "#ABBAAF",
+          "#CED5D0",
+          "#F2F3F2"
+        ]
+      },
+      "rule-strong": {
+        "role": "neutral",
+        "displayName": "Rule Strong",
+        "canonical": "#3A483D",
+        "tonalRamp": [
+          "#242925",
+          "#3D473F",
+          "#566759",
+          "#6E8773",
+          "#8CA091",
+          "#ACB9AF",
+          "#CED4CF",
+          "#F2F3F2"
+        ]
+      },
+      "control-edge": {
+        "role": "neutral",
+        "displayName": "Control Edge",
+        "canonical": "#6A786C",
+        "tonalRamp": [
+          "#252825",
+          "#3F4540",
+          "#59635B",
+          "#738275",
+          "#919C92",
+          "#AFB6B0",
+          "#CFD3D0",
+          "#F2F3F2"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "canonical": "#E7E3D6",
+        "tonalRamp": [
+          "#2C2920",
+          "#4F4936",
+          "#73694A",
+          "#9A8B5B",
+          "#AFA37E",
+          "#C2BBA3",
+          "#D8D5CA",
+          "#F4F3F1"
+        ]
+      },
+      "ink-2": {
+        "role": "neutral",
+        "displayName": "Ink 2",
+        "canonical": "#B0B6A5",
+        "tonalRamp": [
+          "#272924",
+          "#44473D",
+          "#616756",
+          "#7E876E",
+          "#99A08D",
+          "#B4B9AC",
+          "#D2D4CE",
+          "#F2F3F2"
+        ]
+      },
+      "ink-3": {
+        "role": "neutral",
+        "displayName": "Ink 3",
+        "canonical": "#8E9789",
+        "tonalRamp": [
+          "#262825",
+          "#41453F",
+          "#5D6359",
+          "#788273",
+          "#959C91",
+          "#B1B6AF",
+          "#D1D3CF",
+          "#F2F3F2"
+        ]
+      },
+      "course": {
+        "role": "primary",
+        "displayName": "Course Purple",
+        "canonical": "#B98AEE",
+        "tonalRamp": [
+          "#251637",
+          "#401F66",
+          "#5B239A",
+          "#7521D4",
+          "#9251DC",
+          "#B087DE",
+          "#D0BCE6",
+          "#F2EEF7"
+        ]
+      },
+      "course-wash": {
+        "role": "primary",
+        "displayName": "Course Wash",
+        "canonical": "#2C2340",
+        "tonalRamp": [
+          "#24202D",
+          "#3D3450",
+          "#564776",
+          "#6D579D",
+          "#8C7BB2",
+          "#ACA1C4",
+          "#CEC9D9",
+          "#F2F1F4"
+        ]
+      },
+      "danger": {
+        "role": "secondary",
+        "displayName": "Danger Red",
+        "canonical": "#FF6B6B",
+        "tonalRamp": [
+          "#3C1010",
+          "#721313",
+          "#AE0F0F",
+          "#F20303",
+          "#F43939",
+          "#ED7878",
+          "#EDB5B5",
+          "#F8ECEC"
+        ]
+      },
+      "danger-wash": {
+        "role": "secondary",
+        "displayName": "Danger Wash",
+        "canonical": "#3A1C1E",
+        "tonalRamp": [
+          "#2E1F20",
+          "#533234",
+          "#7A4346",
+          "#A45156",
+          "#B7767A",
+          "#C79EA1",
+          "#DBC7C9",
+          "#F4F0F0"
+        ]
+      },
+      "caution": {
+        "role": "secondary",
+        "displayName": "Caution Amber",
+        "canonical": "#E9A93C",
+        "tonalRamp": [
+          "#382B15",
+          "#684C1D",
+          "#9E6F1F",
+          "#DA931B",
+          "#E1AA4C",
+          "#E1BF84",
+          "#E8D7BB",
+          "#F7F3EE"
+        ]
+      },
+      "caution-wash": {
+        "role": "secondary",
+        "displayName": "Caution Wash",
+        "canonical": "#332714",
+        "tonalRamp": [
+          "#30281D",
+          "#57472E",
+          "#81663C",
+          "#AF8646",
+          "#BFA06E",
+          "#CCB899",
+          "#DDD4C5",
+          "#F5F3F0"
+        ]
+      },
+      "focus": {
+        "role": "neutral",
+        "displayName": "Focus",
+        "canonical": "#F1E7A6",
+        "tonalRamp": [
+          "#363216",
+          "#655C20",
+          "#988924",
+          "#D1BA23",
+          "#DAC853",
+          "#DDD288",
+          "#E6E0BD",
+          "#F7F5EE"
+        ]
+      },
+      "map-ground": {
+        "role": "neutral",
+        "displayName": "Map Ground",
+        "canonical": "#0F1411",
+        "tonalRamp": [
+          "#232926",
+          "#3C4941",
+          "#536A5C",
+          "#698B77",
+          "#89A494",
+          "#AABBB1",
+          "#CDD5D0",
+          "#F1F3F2"
+        ]
+      },
+      "building": {
+        "role": "neutral",
+        "displayName": "Building",
+        "canonical": "#18201A",
+        "tonalRamp": [
+          "#232925",
+          "#3C493F",
+          "#536A59",
+          "#698B72",
+          "#89A490",
+          "#AABBAE",
+          "#CDD5CF",
+          "#F1F3F2"
+        ]
+      },
+      "building-edge": {
+        "role": "neutral",
+        "displayName": "Building Edge",
+        "canonical": "#202A22",
+        "tonalRamp": [
+          "#232924",
+          "#3C493E",
+          "#546958",
+          "#6A8B71",
+          "#8AA38F",
+          "#ABBAAE",
+          "#CDD5CF",
+          "#F1F3F2"
+        ]
+      },
+      "collapsed": {
+        "role": "tertiary",
+        "displayName": "Boulder Grey",
+        "canonical": "#9AA394",
+        "tonalRamp": [
+          "#262825",
+          "#42463F",
+          "#5D6458",
+          "#798371",
+          "#959D8F",
+          "#B2B7AE",
+          "#D1D3CF",
+          "#F2F3F2"
+        ]
+      },
+      "flood": {
+        "role": "tertiary",
+        "displayName": "Marsh Blue",
+        "canonical": "#6AAEE0",
+        "tonalRamp": [
+          "#182835",
+          "#234761",
+          "#2A6693",
+          "#2C86C9",
+          "#59A0D4",
+          "#8CB8D9",
+          "#BFD4E4",
+          "#EEF3F6"
+        ]
+      },
+      "fire": {
+        "role": "tertiary",
+        "displayName": "Burnt Sienna",
+        "canonical": "#D07A4A",
+        "tonalRamp": [
+          "#332319",
+          "#5E3A27",
+          "#8D5130",
+          "#C16634",
+          "#CD8760",
+          "#D5A990",
+          "#E2CCC0",
+          "#F6F1EF"
+        ]
+      },
+      "nfz": {
+        "role": "tertiary",
+        "displayName": "Olive Hatch",
+        "canonical": "#9DB04A",
+        "tonalRamp": [
+          "#2C2F1D",
+          "#4E562F",
+          "#737F3E",
+          "#99AB4A",
+          "#AEBC70",
+          "#C1CA9B",
+          "#D8DDC6",
+          "#F4F5F0"
+        ]
+      },
+      "comm": {
+        "role": "tertiary",
+        "displayName": "Slate Link",
+        "canonical": "#58717A",
+        "tonalRamp": [
+          "#23282A",
+          "#3B464A",
+          "#51646B",
+          "#67848E",
+          "#879EA6",
+          "#A9B7BC",
+          "#CDD3D6",
+          "#F1F3F3"
+        ]
+      },
+      "track": {
+        "role": "tertiary",
+        "displayName": "Track Grey",
+        "canonical": "#B0B6A5",
+        "tonalRamp": [
+          "#272924",
+          "#44473D",
+          "#616756",
+          "#7E876E",
+          "#99A08D",
+          "#B4B9AC",
+          "#D2D4CE",
+          "#F2F3F2"
+        ]
+      },
+      "plan-other": {
+        "role": "tertiary",
+        "displayName": "Plan Grey",
+        "canonical": "#6F7A6C",
+        "tonalRamp": [
+          "#252825",
+          "#41453F",
+          "#5C635A",
+          "#768273",
+          "#939C91",
+          "#B0B6AF",
+          "#D0D3CF",
+          "#F2F3F2"
+        ]
+      },
+      "station": {
+        "role": "neutral",
+        "displayName": "Station Ink",
+        "canonical": "#E7E3D6",
+        "tonalRamp": [
+          "#2C2920",
+          "#4F4936",
+          "#73694A",
+          "#9A8B5B",
+          "#AFA37E",
+          "#C2BBA3",
+          "#D8D5CA",
+          "#F4F3F1"
+        ]
+      },
+      "uav": {
+        "role": "neutral",
+        "displayName": "UAV Ink",
+        "canonical": "#E7E3D6",
+        "tonalRamp": [
+          "#2C2920",
+          "#4F4936",
+          "#73694A",
+          "#9A8B5B",
+          "#AFA37E",
+          "#C2BBA3",
+          "#D8D5CA",
+          "#F4F3F1"
+        ]
+      },
+      "ground-light": {
+        "role": "neutral",
+        "displayName": "Night Ground (light)",
+        "canonical": "#F6F4EC",
+        "tonalRamp": [
+          "#2E2B1E",
+          "#534C31",
+          "#7B6F42",
+          "#A59450",
+          "#B8AA75",
+          "#C7BF9E",
+          "#DBD7C7",
+          "#F4F4F0"
+        ]
+      },
+      "surface-light": {
+        "role": "neutral",
+        "displayName": "Surface (light)",
+        "canonical": "#FFFFFF",
+        "tonalRamp": [
+          "#262626",
+          "#424242",
+          "#5E5E5E",
+          "#7A7A7A",
+          "#969696",
+          "#B2B2B2",
+          "#D1D1D1",
+          "#F2F2F2"
+        ]
+      },
+      "surface-raised-light": {
+        "role": "neutral",
+        "displayName": "Surface Raised (light)",
+        "canonical": "#EFEDE4",
+        "tonalRamp": [
+          "#2C2A21",
+          "#4E4A36",
+          "#736B4A",
+          "#998E5C",
+          "#AEA67F",
+          "#C1BCA4",
+          "#D8D6CA",
+          "#F4F3F1"
+        ]
+      },
+      "surface-selected-light": {
+        "role": "neutral",
+        "displayName": "Surface Selected (light)",
+        "canonical": "#E6E3D8",
+        "tonalRamp": [
+          "#2B2921",
+          "#4D4838",
+          "#70684D",
+          "#958960",
+          "#ABA282",
+          "#BFBAA6",
+          "#D7D5CB",
+          "#F4F3F1"
+        ]
+      },
+      "rule-light": {
+        "role": "neutral",
+        "displayName": "Rule (light)",
+        "canonical": "#DCD8CB",
+        "tonalRamp": [
+          "#2B2922",
+          "#4C4739",
+          "#6E674F",
+          "#928763",
+          "#A9A084",
+          "#BEB9A7",
+          "#D7D4CC",
+          "#F3F3F1"
+        ]
+      },
+      "rule-strong-light": {
+        "role": "neutral",
+        "displayName": "Rule Strong (light)",
+        "canonical": "#B9B4A4",
+        "tonalRamp": [
+          "#292823",
+          "#48463C",
+          "#696454",
+          "#8A836B",
+          "#A39D8A",
+          "#BAB6AB",
+          "#D5D3CD",
+          "#F3F3F1"
+        ]
+      },
+      "control-edge-light": {
+        "role": "neutral",
+        "displayName": "Control Edge (light)",
+        "canonical": "#8A8576",
+        "tonalRamp": [
+          "#282725",
+          "#46443F",
+          "#656158",
+          "#847F71",
+          "#9E9A8F",
+          "#B7B5AE",
+          "#D3D2CF",
+          "#F3F2F2"
+        ]
+      },
+      "ink-light": {
+        "role": "neutral",
+        "displayName": "Ink (light)",
+        "canonical": "#1B1F1C",
+        "tonalRamp": [
+          "#252825",
+          "#3F4641",
+          "#59645C",
+          "#728376",
+          "#909D93",
+          "#AEB7B0",
+          "#CFD3D0",
+          "#F2F3F2"
+        ]
+      },
+      "ink-2-light": {
+        "role": "neutral",
+        "displayName": "Ink 2 (light)",
+        "canonical": "#454B44",
+        "tonalRamp": [
+          "#252725",
+          "#414540",
+          "#5C625A",
+          "#768075",
+          "#939B92",
+          "#B0B5B0",
+          "#D0D2D0",
+          "#F2F3F2"
+        ]
+      },
+      "ink-3-light": {
+        "role": "neutral",
+        "displayName": "Ink 3 (light)",
+        "canonical": "#5F655D",
+        "tonalRamp": [
+          "#262725",
+          "#414440",
+          "#5D625B",
+          "#787F75",
+          "#959A93",
+          "#B1B5B0",
+          "#D1D2D0",
+          "#F2F2F2"
+        ]
+      },
+      "course-light": {
+        "role": "primary",
+        "displayName": "Course Purple (light)",
+        "canonical": "#7B2CBF",
+        "tonalRamp": [
+          "#271834",
+          "#452560",
+          "#622D90",
+          "#8030C5",
+          "#9B5CD1",
+          "#B58ED7",
+          "#D2BFE3",
+          "#F3EFF6"
+        ]
+      },
+      "course-wash-light": {
+        "role": "primary",
+        "displayName": "Course Wash (light)",
+        "canonical": "#F1E8FA",
+        "tonalRamp": [
+          "#261835",
+          "#422461",
+          "#5E2B92",
+          "#7A2EC7",
+          "#965AD2",
+          "#B28DD8",
+          "#D1BFE3",
+          "#F2EEF6"
+        ]
+      },
+      "danger-light": {
+        "role": "secondary",
+        "displayName": "Danger Red (light)",
+        "canonical": "#B3121F",
+        "tonalRamp": [
+          "#381417",
+          "#691C22",
+          "#9F1D28",
+          "#DC1929",
+          "#E34A57",
+          "#E2838B",
+          "#E8BABE",
+          "#F7EDEE"
+        ]
+      },
+      "danger-wash-light": {
+        "role": "secondary",
+        "displayName": "Danger Wash (light)",
+        "canonical": "#FBE9EA",
+        "tonalRamp": [
+          "#361719",
+          "#632225",
+          "#95272D",
+          "#CD2831",
+          "#D7565D",
+          "#DB8A8F",
+          "#E5BEC0",
+          "#F6EEEF"
+        ]
+      },
+      "caution-light": {
+        "role": "secondary",
+        "displayName": "Caution Amber (light)",
+        "canonical": "#8A5A00",
+        "tonalRamp": [
+          "#3C2D10",
+          "#725113",
+          "#AE770F",
+          "#F29F03",
+          "#F4B339",
+          "#EDC478",
+          "#EDDAB5",
+          "#F8F4EC"
+        ]
+      },
+      "caution-wash-light": {
+        "role": "secondary",
+        "displayName": "Caution Wash (light)",
+        "canonical": "#FBF1DC",
+        "tonalRamp": [
+          "#382D15",
+          "#68501D",
+          "#9E751F",
+          "#D99C1B",
+          "#E1B14C",
+          "#E1C384",
+          "#E8D9BB",
+          "#F7F4EE"
+        ]
+      },
+      "focus-light": {
+        "role": "neutral",
+        "displayName": "Focus (light)",
+        "canonical": "#1B1F1C",
+        "tonalRamp": [
+          "#252825",
+          "#3F4641",
+          "#59645C",
+          "#728376",
+          "#909D93",
+          "#AEB7B0",
+          "#CFD3D0",
+          "#F2F3F2"
+        ]
+      },
+      "map-ground-light": {
+        "role": "neutral",
+        "displayName": "Map Ground (light)",
+        "canonical": "#FFFFFF",
+        "tonalRamp": [
+          "#262626",
+          "#424242",
+          "#5E5E5E",
+          "#7A7A7A",
+          "#969696",
+          "#B2B2B2",
+          "#D1D1D1",
+          "#F2F2F2"
+        ]
+      },
+      "building-light": {
+        "role": "neutral",
+        "displayName": "Building (light)",
+        "canonical": "#ECE9DF",
+        "tonalRamp": [
+          "#2C2921",
+          "#4E4936",
+          "#73694A",
+          "#998B5C",
+          "#AEA37F",
+          "#C1BAA4",
+          "#D8D5CA",
+          "#F4F3F1"
+        ]
+      },
+      "building-edge-light": {
+        "role": "neutral",
+        "displayName": "Building Edge (light)",
+        "canonical": "#DDD9CC",
+        "tonalRamp": [
+          "#2B2922",
+          "#4C4739",
+          "#6E674E",
+          "#928763",
+          "#A9A084",
+          "#BEB9A7",
+          "#D7D4CB",
+          "#F3F3F1"
+        ]
+      },
+      "collapsed-light": {
+        "role": "tertiary",
+        "displayName": "Boulder Grey (light)",
+        "canonical": "#5F655D",
+        "tonalRamp": [
+          "#262725",
+          "#414440",
+          "#5D625B",
+          "#787F75",
+          "#959A93",
+          "#B1B5B0",
+          "#D1D2D0",
+          "#F2F2F2"
+        ]
+      },
+      "flood-light": {
+        "role": "tertiary",
+        "displayName": "Marsh Blue (light)",
+        "canonical": "#2F7DBF",
+        "tonalRamp": [
+          "#192734",
+          "#26455F",
+          "#2E628F",
+          "#3280C3",
+          "#5E9BCF",
+          "#8FB5D6",
+          "#C0D3E2",
+          "#EFF3F6"
+        ]
+      },
+      "fire-light": {
+        "role": "tertiary",
+        "displayName": "Burnt Sienna (light)",
+        "canonical": "#A4502A",
+        "tonalRamp": [
+          "#332119",
+          "#5E3826",
+          "#8E4D2F",
+          "#C16034",
+          "#CE825F",
+          "#D5A690",
+          "#E2CBC0",
+          "#F6F1EF"
+        ]
+      },
+      "nfz-light": {
+        "role": "tertiary",
+        "displayName": "Olive Hatch (light)",
+        "canonical": "#5E6F12",
+        "tonalRamp": [
+          "#303616",
+          "#586420",
+          "#839825",
+          "#B1D124",
+          "#C1DA53",
+          "#CDDC89",
+          "#DEE5BD",
+          "#F5F6EE"
+        ]
+      },
+      "comm-light": {
+        "role": "tertiary",
+        "displayName": "Slate Link (light)",
+        "canonical": "#5D7480",
+        "tonalRamp": [
+          "#23272A",
+          "#3B454A",
+          "#52626B",
+          "#67808D",
+          "#889BA5",
+          "#A9B5BC",
+          "#CDD3D6",
+          "#F1F3F3"
+        ]
+      },
+      "track-light": {
+        "role": "tertiary",
+        "displayName": "Track Grey (light)",
+        "canonical": "#454B44",
+        "tonalRamp": [
+          "#252725",
+          "#414540",
+          "#5C625A",
+          "#768075",
+          "#939B92",
+          "#B0B5B0",
+          "#D0D2D0",
+          "#F2F3F2"
+        ]
+      },
+      "plan-other-light": {
+        "role": "tertiary",
+        "displayName": "Plan Grey (light)",
+        "canonical": "#8D897D",
+        "tonalRamp": [
+          "#282725",
+          "#45443F",
+          "#646159",
+          "#827E73",
+          "#9D9A90",
+          "#B6B4AF",
+          "#D3D2CF",
+          "#F3F2F2"
+        ]
+      },
+      "station-light": {
+        "role": "neutral",
+        "displayName": "Station Ink (light)",
+        "canonical": "#1B1F1C",
+        "tonalRamp": [
+          "#252825",
+          "#3F4641",
+          "#59645C",
+          "#728376",
+          "#909D93",
+          "#AEB7B0",
+          "#CFD3D0",
+          "#F2F3F2"
+        ]
+      },
+      "uav-light": {
+        "role": "neutral",
+        "displayName": "UAV Ink (light)",
+        "canonical": "#1B1F1C",
+        "tonalRamp": [
+          "#252825",
+          "#3F4641",
+          "#59645C",
+          "#728376",
+          "#909D93",
+          "#AEB7B0",
+          "#CFD3D0",
+          "#F2F3F2"
+        ]
+      },
+      "chart-grid": {
+        "role": "neutral",
+        "displayName": "Chart Grid",
+        "canonical": "#E4E1D6",
+        "tonalRamp": [
+          "#2B2922",
+          "#4C4839",
+          "#6F684E",
+          "#938862",
+          "#AAA183",
+          "#BEB9A7",
+          "#D7D4CB",
+          "#F3F3F1"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "T+ mission clock."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Course card title, in course purple."
+      },
+      "control-number": {
+        "displayName": "Control Number",
+        "purpose": "Control numbers in the control-description table and beside map control circles."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Product label, section and panel heads."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Default UI text; alert titles at 700."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Tables, legends, field labels, alert detail."
+      },
+      "caption": {
+        "displayName": "Caption",
+        "purpose": "Timeline axes and sub-notes."
+      },
+      "figure": {
+        "displayName": "Figure",
+        "purpose": "Matplotlib text and axis labels."
+      },
+      "figure-tick": {
+        "displayName": "Figure Tick",
+        "purpose": "Tick labels and legends in figures."
+      }
+    },
+    "shadows": [],
+    "motion": [
+      {
+        "name": "fast",
+        "value": "150ms",
+        "purpose": "Hover and pressed state changes."
+      },
+      {
+        "name": "base",
+        "value": "200ms",
+        "purpose": "Panel and sheet state changes."
+      },
+      {
+        "name": "ease",
+        "value": "cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "The one easing curve. All transitions off under prefers-reduced-motion."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "laptop",
+        "value": "1366px"
+      },
+      {
+        "name": "tablet",
+        "value": "(pointer: coarse) and (min-width: 768px) and (max-width: 1279px)"
+      },
+      {
+        "name": "wall",
+        "value": "2560px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Button",
+      "kind": "button",
+      "refersTo": "button",
+      "description": "Outlined tool button; the default action.",
+      "html": "<button class=\"ds-btn\"><svg class=\"ds-icon\" viewBox=\"0 0 24 24\"><path d=\"M12 5v14M5 12h14\"/></svg>Add task</button>",
+      "css": ".ds-btn{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 12px;font:600 14px/1.4 'Barlow Semi Condensed','Arial Narrow',sans-serif;word-spacing:.12em;color:#E7E3D6;background:transparent;border:1px solid #3A483D;border-radius:2px;cursor:pointer;transition:background 150ms cubic-bezier(.16,1,.3,1),border-color 150ms cubic-bezier(.16,1,.3,1)}.ds-btn:hover{background:#1A221C;border-color:#8E9789}.ds-btn:focus-visible{outline:2px solid #F1E7A6;outline-offset:2px}.ds-btn[aria-pressed=true]{background:#232B3A;border-color:#E7E3D6}.ds-icon{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}"
+    },
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one filled action in a group.",
+      "html": "<button class=\"ds-btn-primary\">Acknowledge</button>",
+      "css": ".ds-btn-primary{min-height:32px;padding:0 12px;font:600 14px/1.4 'Barlow Semi Condensed','Arial Narrow',sans-serif;color:#141A16;background:#E7E3D6;border:1px solid #E7E3D6;border-radius:2px;cursor:pointer;transition:background 150ms}.ds-btn-primary:hover{background:#B0B6A5;border-color:#B0B6A5}.ds-btn-primary:focus-visible{outline:2px solid #F1E7A6;outline-offset:2px}"
+    },
+    {
+      "name": "Danger Button",
+      "kind": "button",
+      "refersTo": "button-danger",
+      "description": "Ground or cancel-critical; confirms first, undo for 10 s.",
+      "html": "<button class=\"ds-btn-danger\"><svg class=\"ds-icon\" viewBox=\"0 0 24 24\"><path d=\"M12 3v12m-5-5 5 5 5-5M5 20h14\"/></svg>Ground U07</button>",
+      "css": ".ds-btn-danger{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 12px;font:600 14px/1.4 'Barlow Semi Condensed','Arial Narrow',sans-serif;color:#FF6B6B;background:transparent;border:1px solid #FF6B6B;border-radius:2px;cursor:pointer}.ds-btn-danger:hover{background:#3A1C1E}.ds-btn-danger:focus-visible{outline:2px solid #F1E7A6;outline-offset:2px}.ds-icon{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}"
+    },
+    {
+      "name": "Input",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Field on the night ground with a 3:1 control edge.",
+      "html": "<label class=\"ds-field\">Priority<input class=\"ds-input\" value=\"5\"></label>",
+      "css": ".ds-field{display:grid;gap:2px;font:500 12px/1.4 'Barlow Semi Condensed','Arial Narrow',sans-serif;color:#B0B6A5}.ds-input{font:400 14px 'Barlow Semi Condensed','Arial Narrow',sans-serif;font-variant-numeric:tabular-nums;color:#E7E3D6;background:#0F1411;border:1px solid #6A786C;border-radius:2px;min-height:32px;padding:0 8px}.ds-input:hover{border-color:#8E9789}.ds-input:focus-visible{outline:2px solid #F1E7A6;outline-offset:2px}"
+    },
+    {
+      "name": "Tabs",
+      "kind": "nav",
+      "refersTo": "tab",
+      "description": "Fleet | Tasks | Energy | Replans, selected by a 2 px ink underline.",
+      "html": "<div class=\"ds-tabs\"><button aria-selected=\"true\">Fleet<span>13</span></button><button>Tasks<span>42</span></button><button>Energy</button><button>Replans</button></div>",
+      "css": ".ds-tabs{display:flex;border-bottom:1px solid #3A483D;background:#141A16}.ds-tabs button{flex:1;min-height:36px;font:500 14px 'Barlow Semi Condensed','Arial Narrow',sans-serif;color:#B0B6A5;background:transparent;border:0;border-bottom:2px solid transparent;cursor:pointer}.ds-tabs button:hover{color:#E7E3D6}.ds-tabs button[aria-selected=true]{color:#E7E3D6;border-bottom-color:#E7E3D6}.ds-tabs button:focus-visible{outline:2px solid #F1E7A6;outline-offset:2px}.ds-tabs span{color:#8E9789;margin-left:4px;font-variant-numeric:tabular-nums}"
+    },
+    {
+      "name": "Mode Mark",
+      "kind": "chip",
+      "refersTo": "mode-mark-live",
+      "description": "LIVE filled, REPLAY dashed, FIXTURE dotted.",
+      "html": "<span class=\"ds-mode\" data-mode=\"live\">LIVE</span> <span class=\"ds-mode\" data-mode=\"replay\">REPLAY</span>",
+      "css": ".ds-mode{display:inline-flex;align-items:center;height:24px;padding:0 6px;font:700 12px 'Barlow Semi Condensed','Arial Narrow',sans-serif;letter-spacing:.04em;color:#E7E3D6;border:2px solid #E7E3D6}.ds-mode[data-mode=live]{background:#E7E3D6;color:#141A16}.ds-mode[data-mode=replay]{border-style:dashed}"
+    },
+    {
+      "name": "Alert",
+      "kind": "card",
+      "refersTo": "alert-danger",
+      "description": "Pinned safety alert: ink border over its wash, persists until acknowledged.",
+      "html": "<div class=\"ds-alert\"><svg class=\"ds-icon\" viewBox=\"0 0 24 24\"><path d=\"M12 3 2.5 20h19L12 3Zm0 6v5m0 3.2v.1\"/></svg><div><h3>Station S2 offline</h3><p>3 UAVs queued. Reassign charging or wait.</p></div><button class=\"ds-ack\">Ack</button></div>",
+      "css": ".ds-alert{display:grid;grid-template-columns:auto 1fr auto;gap:8px;align-items:start;padding:8px;border:1px solid #FF6B6B;background:#3A1C1E;font-family:'Barlow Semi Condensed','Arial Narrow',sans-serif;word-spacing:.12em;color:#E7E3D6}.ds-alert .ds-icon{width:18px;height:18px;color:#FF6B6B;stroke:currentColor;fill:none;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}.ds-alert h3{margin:0;font-size:14px;font-weight:700}.ds-alert p{margin:0;font-size:12px;color:#B0B6A5}.ds-ack{min-height:26px;padding:0 8px;font:600 12px 'Barlow Semi Condensed',sans-serif;color:#E7E3D6;background:transparent;border:1px solid #3A483D;border-radius:2px;cursor:pointer}.ds-ack:hover{background:#1A221C}.ds-ack:focus-visible{outline:2px solid #F1E7A6;outline-offset:2px}"
+    },
+    {
+      "name": "SoC Readout",
+      "kind": "custom",
+      "refersTo": "table-row",
+      "description": "Number first, bar with a reserve tick; turns caution/danger with state.",
+      "html": "<div class=\"ds-soc\" data-level=\"caution\"><span>31%</span><div class=\"ds-bar\"><i style=\"width:31%\"></i><b style=\"left:25%\"></b></div></div>",
+      "css": ".ds-soc{display:grid;grid-template-columns:34px 56px;align-items:center;gap:6px;font:500 12px 'Barlow Semi Condensed',sans-serif;font-variant-numeric:tabular-nums;color:#E7E3D6;text-align:right}.ds-bar{position:relative;height:6px;background:#28332B}.ds-bar i{position:absolute;inset:0 auto 0 0;background:#B0B6A5}.ds-bar b{position:absolute;top:-3px;bottom:-3px;width:2px;background:#E7E3D6}.ds-soc[data-level=caution] .ds-bar i{background:#E9A93C}"
+    },
+    {
+      "name": "Course Card",
+      "kind": "custom",
+      "refersTo": "course-title",
+      "description": "Signature: the selected UAV's course title and control-description table in course purple.",
+      "html": "<div class=\"ds-course\"><h2>U07 course</h2><table><tr><td class=\"ctl\">1</td><td>T14 SAR</td><td class=\"n\">T+00:42</td></tr><tr><td class=\"ctl\">2</td><td>S2 charge</td><td class=\"n\">T+00:58</td></tr></table></div>",
+      "css": ".ds-course{background:#141A16;padding:8px 12px;font-family:'Barlow Semi Condensed','Arial Narrow',sans-serif;font-variant-numeric:tabular-nums;color:#E7E3D6}.ds-course h2{margin:0 0 6px;font-size:19px;font-weight:700;color:#B98AEE}.ds-course table{width:100%;border-collapse:collapse;font-size:12px}.ds-course td{height:28px;border-bottom:1px solid #28332B;padding:0 6px}.ds-course td.ctl{width:36px;font-size:18px;font-weight:700;color:#B98AEE;text-align:center}.ds-course td.n{text-align:right}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Orienteering Course",
+    "overview": "\n**Creative North Star: \"The Orienteering Course\"**\n\nThe disaster area is terrain drawn in a fixed ink language, a night rendition of ISOM orienteering inks on a deep green-black ground. Flood is marsh-blue ruling, fire is warm ink with stipple, collapsed zones are boulder stipple, no-fly zones are cross-hatch with a dashed edge. Above that terrain the joint plan rides as an orienteering course: numbered control circles, dashed leg lines, double circles at charge stops, all in one reserved purple, with a control-description table beside it. Selecting a UAV draws its course; that is the system's signature.\n\nEverything else is hairline rules and one condensed workhorse sans with tabular figures. Surfaces are flat and separated by 1 px rules, never by shadow or cards. The system is quiet when nominal: healthy activity sits in ink-2 and ink-3, and only alerts earn red or amber. It refuses the dark KPI-card dashboard with chip-coloured status, sci-fi HUD chrome (glow, scan-lines, hexagon frames), glassmorphism and decorative gradients.\n\nOne codebase serves three device classes from the same tokens: the 1366x768 laptop is the anchor, the field tablet gets its own touch layouts, and the command-centre wall re-points every size token at a viewport-relative variant. One language runs from console to paper: report figures read the same `tokens.json` through `src/uavsim/viz/style.py`.",
+    "keyCharacteristics": [
+      "Map-first layout: the map owns the left, a 480 px operations column the right, alerts pinned above everything.",
+      "Fixed ink language: one ink plus one pattern screen per hazard; colour never carries meaning alone.",
+      "One reserved purple for the plan (console) and the proposed method (figures).",
+      "Line form carries state: flown solid, planned dashed, bounds and non-live data dotted.",
+      "Flat hairline construction, 2 px corners, no shadows.",
+      "Barlow Semi Condensed throughout, tabular figures, widened word spacing.",
+      "Dark first; a light daylight theme that doubles as the print-figure palette."
+    ],
+    "rules": [
+      {
+        "name": "The Reserved Purple Rule",
+        "body": "Course purple marks the plan in the console and the proposed method in figures. Nothing else gets it: not brand, not selection chrome, not charts of other methods.",
+        "section": "colors"
+      },
+      {
+        "name": "The Alerts Own Red Rule",
+        "body": "Danger and caution inks appear only where a human may need to act. They are never decoration, status chips for healthy states, or brand.",
+        "section": "colors"
+      },
+      {
+        "name": "The Ink Plus Screen Rule",
+        "body": "Every hazard is one ink plus one pattern screen (marsh ruling, stipple, cross-hatch); every UAV class is one marker shape. Colour is never the only carrier of meaning, so the map reads in grayscale and under colour-vision deficiency.",
+        "section": "colors"
+      },
+      {
+        "name": "The Line Form Rule",
+        "body": "Flown is solid, planned is dashed (6/4 at laptop scale), task-area bounds are dotted (1/3). Live vs replay vs fixture is the mode mark's outline: filled, dashed, dotted. Stale positions fade to 35% opacity under a danger banner that states the data age; they are never drawn as live.",
+        "section": "colors"
+      },
+      {
+        "name": "The Tabular Figures Rule",
+        "body": "`font-variant-numeric: tabular-nums` is set on the body, so every live number (SoC, Wh, T+ clock, data age, margins) is fixed-width and causes no layout shift. Numbers in tables right-align.",
+        "section": "typography"
+      },
+      {
+        "name": "The Condensed Spacing Rule",
+        "body": "The condensed face's word space is about 2 px at 12 px, so words run together. Body copy carries `word-spacing` of 0.12em (the `font.word-spacing` token). Keep it on any surface that sets this face.",
+        "section": "typography"
+      },
+      {
+        "name": "The Medium Tab Rule",
+        "body": "At 14 px the semibold \"i\" reads as \"I\"; tab labels use weight 500, not 600.",
+        "section": "typography"
+      },
+      {
+        "name": "The Pinned Alerts Rule",
+        "body": "On every device class, alerts sit outside every scroll container and above every layer toggle. What does not fit is counted, never scrolled out of sight.",
+        "section": "layout"
+      },
+      {
+        "name": "The Hairline Rule",
+        "body": "Separation is a rule, not a shadow, a card or a gap of colour. If a region needs more weight, the rule goes from `rule` to `rule-strong`, or from 1 px to 2 px on the wall.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do take every value from `frontend/src/design/tokens.json` (console via `theme.ts` CSS variables and `ink()`, figures via `style.py`); nothing else holds styling values.",
+      "Do give each new hazard or class one ink plus one screen or shape, so it reads in grayscale.",
+      "Do draw the selected UAV's plan as the course: dashed purple legs (3 px), open control rings (13 px) with large purple numbers, double rings at charge stops.",
+      "Do put the SoC number beside every SoC graphic and show the reserve threshold as a tick or text.",
+      "Do keep alerts pinned outside every scroll container on laptop, tablet and wall.",
+      "Do keep 44 px targets on tablet and the wall's `vw` tokens when adding controls.",
+      "Do set the condensed face with tabular figures and the 0.12em word-spacing token.",
+      "Do design both themes, dark first, and check WCAG 2.2 AA in each."
+    ],
+    "donts": [
+      "Don't use course purple for anything but the plan (console) or the proposed method (figures).",
+      "Don't use danger or caution ink for decoration, branding, healthy states or emphasis.",
+      "Don't build KPI-card grids, chip-coloured status pills, cards nested in cards, or donut/gauge charts that encode one number.",
+      "Don't add shadows, glow, scan-lines, hexagon frames, glassmorphism or decorative gradients; pattern hatches are the only repeating fills.",
+      "Don't draw stale positions as live, or a planned path solid.",
+      "Don't add a second type family, uppercase-tracked labels or emoji icons; icons come from the authored 24-unit set.",
+      "Don't animate for its own sake; transitions are 150-200 ms state changes, off under `prefers-reduced-motion`, and nothing flashes above 3 Hz."
+    ]
+  }
+}
