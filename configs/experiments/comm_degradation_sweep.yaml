@@ -1,0 +1,46 @@
+name: comm_degradation_sweep
+description: >
+  E4 crosses blackout area, packet loss and coordination mode. All blackout strips
+  start in the east at T+45 min and last 15 min. Centralized mode preserves the
+  active plan up to the lost-link safety return and plans only connected UAVs.
+base_config: configs/default.yaml
+seeds: { start: 1, count: 30 }
+figures: true
+overrides:
+  allocation: { algorithm: energy_aware_insertion }
+  coordination: { relay_role: true, relay_planning: false }
+baseline: centralized_blackout_fraction-0_packet_loss-0p02
+metrics:
+  pwc: higher
+  critical_response_time_s: lower
+  cbba_rounds_mean: lower
+  cbba_messages: lower
+  comm_connectivity: higher
+variants:
+  centralized: { coordination: { mode: centralized } }
+  decentralized: { coordination: { mode: decentralized } }
+  hybrid: { coordination: { mode: hybrid } }
+  hybrid_relay: { coordination: { mode: hybrid, relay_planning: true } }
+grid:
+  blackout_fraction:
+    0:
+      scenario_patch: { events_by_type: { COMM_BLACKOUT: [] } }
+    0.25:
+      scenario_patch:
+        events_by_type:
+          COMM_BLACKOUT:
+            - { t: 2700, payload: { polygon: [[7500, 0], [10000, 0], [10000, 10000], [7500, 10000]], duration_s: 900 } }
+    0.5:
+      scenario_patch:
+        events_by_type:
+          COMM_BLACKOUT:
+            - { t: 2700, payload: { polygon: [[5000, 0], [10000, 0], [10000, 10000], [5000, 10000]], duration_s: 900 } }
+    0.75:
+      scenario_patch:
+        events_by_type:
+          COMM_BLACKOUT:
+            - { t: 2700, payload: { polygon: [[2500, 0], [10000, 0], [10000, 10000], [2500, 10000]], duration_s: 900 } }
+  packet_loss:
+    0.02: { world: { comm: { packet_loss_base: 0.02 } } }
+    0.1: { world: { comm: { packet_loss_base: 0.1 } } }
+    0.3: { world: { comm: { packet_loss_base: 0.3 } } }

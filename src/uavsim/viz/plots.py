@@ -318,6 +318,11 @@ LABELS = {
     "wall_s": "Wall-clock time (s)",
     "latency_p95_s": "Planning latency, 95th percentile (s)",
     "n_uavs": "Fleet size (UAVs)",
+    "peak_rss_mib": "Peak resident memory (MiB)",
+    "incumbent_gap_pct": "Gap to MILP incumbent (%)",
+    "mtbf_s": "Mean time between UAV failures (s)",
+    "arrival_rate_per_min": "Task arrivals (per minute)",
+    "scripted_outages": "Scripted station outages",
 }
 
 
@@ -762,19 +767,61 @@ def save_report_figures(exp_dir: Path, out_dir: Path | None = None, seed: int = 
     out = out_dir or exp_dir / "figures"
     res = pd.read_csv(exp_dir / "results.csv")
     figs: dict[str, Figure] = {}
-    for k in REPORT_KPIS:
-        if k in res.columns:
-            figs[f"kpi_{k}"] = plot_kpi_bars(res, k)
-    if {"pwc", "energy_per_task_wh"} <= set(res.columns):
-        figs["pareto_pwc_energy"] = plot_pareto(res)
+    examples = res
+    if {"blackout_fraction", "packet_loss"} <= set(res.columns):
+        for loss, subset in res.groupby("packet_loss"):
+            for k in ("pwc", "critical_response_time_s", "comm_connectivity"):
+                figs[f"blackout_{k}_loss-{loss}"] = plot_scalability(
+                    subset, "blackout_fraction", k, "treatment"
+                )
+        examples = res.loc[
+            (res["packet_loss"] == res["packet_loss"].min())
+            & (res["blackout_fraction"] == res["blackout_fraction"].max())
+        ]
     if "n_uavs" in res.columns:
-        for k in ("wall_s", "latency_p95_s", "pwc"):
+        for k in ("wall_s", "latency_p95_s", "pwc", "peak_rss_mib"):
             if k in res.columns:
-                figs[f"scalability_{k}"] = plot_scalability(res, "n_uavs", k)
+                group = "n_tasks" if "n_tasks" in res.columns else "variant"
+                figs[f"scalability_{k}"] = plot_scalability(res, "n_uavs", k, group)
+        if "n_tasks" in res.columns and "treatment" in res.columns:
+            examples = res.loc[res["n_tasks"] == res["n_tasks"].max()]
+    if {"partial", "swap"} <= set(res.columns):
+        for (partial, swap), subset in res.groupby(["partial", "swap"]):
+            for k in ("pwc", "charging_queue_wait_min", "fleet_utilisation"):
+                figs[f"kpi_{k}_partial-{partial}_swap-{swap}"] = plot_kpi_bars(
+                    subset, k, "treatment"
+                )
+        examples = res.loc[
+            res["partial"].astype(str).str.lower().eq("true")
+            & res["swap"].astype(str).str.lower().eq("true")
+        ]
+    factors = ("mtbf_s", "arrival_rate_per_min", "scripted_outages")
+    if set(factors) <= set(res.columns) and (default := res.loc[res["variant"] == "default"]).size:
+        for x in factors:
+            subset = res
+            for fixed in factors:
+                if fixed != x:
+                    subset = subset.loc[subset[fixed] == default[fixed].iloc[0]]
+            if subset[x].nunique() > 1:
+                figs[f"robustness_pwc_by_{x}"] = plot_scalability(
+                    subset.assign(condition="Default at other levels"), x, "pwc", "condition"
+                )
+    if "treatment" not in res.columns:
+        for k in REPORT_KPIS:
+            if k in res.columns:
+                figs[f"kpi_{k}"] = plot_kpi_bars(res, k)
+    if {"pwc", "energy_per_task_wh"} <= set(examples.columns):
+        figs["pareto_pwc_energy"] = plot_pareto(examples)
     times: dict[str, list[float]] = {}
+    selected = set(examples["variant"])
+    seeds = set(res["seed"]) if "seed" in res else None
     for vdir in sorted(p for p in (exp_dir / "runs").glob("*") if p.is_dir()):
+        if vdir.name not in selected:
+            continue
         runs = latest_runs(vdir)
-        for run in runs.values():
+        for run_seed, run in runs.items():
+            if seeds is not None and run_seed not in seeds:
+                continue
             extra = json.loads((run / "summary.json").read_text()).get("kpi_extras", {})
             times.setdefault(vdir.name, []).extend(extra.get("critical_response_times_s") or [])
         r = runs.get(seed)
@@ -795,6 +842,16 @@ def save_report_figures(exp_dir: Path, out_dir: Path | None = None, seed: int = 
     if any(times.values()):
         figs["response_cdf"] = plot_response_cdf(times)
     return _save(figs, out)
+
+
+def save_gap_figures(results: pd.DataFrame, exact: str, out: Path) -> list[Path]:
+    """Relative objective difference from the reference incumbent, paired by instance."""
+    incumbent = results.loc[results["variant"] == exact].set_index("instance")["objective_planned"]
+    ref = results["instance"].map(incumbent)
+    results = results.assign(
+        incumbent_gap_pct=100 * (ref - results["objective_planned"]) / ref.abs().clip(lower=1e-9)
+    )
+    return _save({"incumbent_gap": plot_kpi_bars(results, "incumbent_gap_pct")}, out)
 
 
 def write_contact_sheet(paths: Sequence[Path], out: Path) -> Path:

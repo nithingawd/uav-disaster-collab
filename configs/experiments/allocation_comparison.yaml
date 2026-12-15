@@ -1,0 +1,40 @@
+name: allocation_comparison
+base_config: configs/default.yaml
+seeds: { start: 1, count: 30 }
+processes: 8
+figures: true
+baseline: greedy_nearest
+description: >
+  E1 holds QueueAware charging and the GCS planning group constant across all variants.
+  Relays are scripted and no implicit relay tasks are injected. EA-CBBA runs on the same GCS group.
+overrides:
+  scenario: scenarios/earthquake_city_default.yaml
+  energy: { policy: queue_aware }
+  coordination: { mode: centralized, relay_planning: false }
+metrics:
+  pwc: higher
+  energy_per_task_wh: lower
+  critical_response_time_s: lower
+  deadline_satisfaction_rate: higher
+  charging_queue_wait_min: lower
+  fleet_utilisation: higher
+  survey_coverage: higher
+  battery_depletion_events: lower
+  reserve_violations: lower
+  comm_connectivity: higher
+  latency_max_s: lower
+  wall_s: lower
+ratios:
+  alns_energy_over_greedy: [insertion_alns, greedy_nearest, energy_per_task_wh]
+  cbba_energy_over_greedy: [energy_aware_cbba, greedy_nearest, energy_per_task_wh]
+variants:
+  greedy_nearest:
+    allocation: { algorithm: greedy_nearest }
+  hungarian_rolling:
+    allocation: { algorithm: hungarian_rolling }
+  sequential_auction:
+    allocation: { algorithm: sequential_auction }
+  insertion_alns:
+    allocation: { algorithm: alns }
+  energy_aware_cbba:
+    allocation: { algorithm: energy_aware_cbba }

@@ -1,0 +1,36 @@
+name: energy_policy_comparison
+description: >
+  E2 crosses the three charging policies with partial charging and swap availability.
+  The baseline uses the fixed 20% reactive trigger, full charging and no swaps.
+base_config: configs/default.yaml
+seeds: { start: 1, count: 30 }
+figures: true
+overrides:
+  allocation: { algorithm: energy_aware_insertion }
+  coordination: { mode: centralized, relay_planning: false }
+  energy: { reactive_threshold_frac: 0.20 }
+baseline: reactive_partial-false_swap-false
+metrics:
+  battery_depletion_events: lower
+  reserve_violations: lower
+  charging_queue_wait_min: lower
+  fleet_utilisation: higher
+  pwc: higher
+ratios:
+  queue_wait_matched: [queue_aware_partial-true_swap-true, reactive_partial-true_swap-true, charging_queue_wait_min]
+variants:
+  reactive: { energy: { policy: reactive } }
+  predictive: { energy: { policy: predictive } }
+  queue_aware: { energy: { policy: queue_aware } }
+grid:
+  partial:
+    "false": { energy: { partial_charging: false } }
+    "true": { energy: { partial_charging: true } }
+  swap:
+    "false":
+      stations:
+        - { id: B1, pos: [1000, 1000, 0], slots: 4, charge_power_w: 600 }
+        - { id: B2, pos: [9000, 1500, 0], slots: 3, charge_power_w: 600 }
+        - { id: S1, pos: [5000, 6000, 0], slots: 2, charge_power_w: 400 }
+        - { id: M1, pos: [3000, 8000, 0], slots: 2, charge_power_w: 400, mobile: true }
+    "true": {}

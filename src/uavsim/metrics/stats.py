@@ -66,8 +66,8 @@ def ratio_ci(
     q = (1.0 - level) / 2.0
     return MeanCI(
         float(xa.mean() / ya.mean()),
-        float(np.quantile(ratios, q)),
-        float(np.quantile(ratios, 1 - q)),
+        float(np.quantile(ratios, q)) if ratios.size else math.nan,
+        float(np.quantile(ratios, 1 - q)) if ratios.size else math.nan,
         int(xa.size),
     )
 
@@ -82,6 +82,7 @@ class PairedTest:
     mean_diff: float
     wins: int
     losses: int
+    rank_biserial: float
 
 
 def wilcoxon_paired(a: Sequence[float], b: Sequence[float]) -> PairedTest:
@@ -95,19 +96,45 @@ def wilcoxon_paired(a: Sequence[float], b: Sequence[float]) -> PairedTest:
     ]
     d = np.asarray([x - y for x, y in pairs], dtype=float)
     wins, losses = int((d > 0).sum()), int((d < 0).sum())
-    if d.size == 0 or not np.any(d != 0):
-        return PairedTest(math.nan, 1.0, int(d.size), 0.0, wins, losses)
+    if d.size == 0:
+        return PairedTest(math.nan, math.nan, 0, math.nan, 0, 0, math.nan)
+    if not np.any(d):
+        return PairedTest(0.0, 1.0, int(d.size), 0.0, 0, 0, 0.0)
     res = stats.wilcoxon(d, alternative="two-sided", zero_method="wilcox")
+    nonzero = d[d != 0]
+    ranks = stats.rankdata(np.abs(nonzero))
+    effect = float(ranks @ np.sign(nonzero) / ranks.sum())
     return PairedTest(
-        float(res.statistic), float(res.pvalue), int(d.size), float(d.mean()), wins, losses
+        float(res.statistic), float(res.pvalue), int(d.size), float(d.mean()), wins, losses, effect
     )
+
+
+@dataclass(frozen=True)
+class IndependentTest:
+    statistic: float
+    p_value: float
+    n_a: int
+    n_b: int
+    rank_biserial: float
+
+
+def mann_whitney_u(a: Sequence[float], b: Sequence[float]) -> IndependentTest:
+    """Two-sided Mann-Whitney U with rank-biserial effect (positive favors larger a)."""
+    x, y = ([v for v in sample if math.isfinite(v)] for sample in (a, b))
+    if not x or not y:
+        return IndependentTest(math.nan, math.nan, len(x), len(y), math.nan)
+    result = stats.mannwhitneyu(x, y, alternative="two-sided")
+    u = float(result.statistic)
+    return IndependentTest(u, float(result.pvalue), len(x), len(y), 2 * u / (len(x) * len(y)) - 1)
 
 
 def holm(p_values: Sequence[float]) -> list[float]:
     """Holm-adjusted p-values, in the input order."""
-    m = len(p_values)
-    order = sorted(range(m), key=lambda i: p_values[i])
-    adj = [0.0] * m
+    order = sorted(
+        (i for i, p in enumerate(p_values) if math.isfinite(p)), key=lambda i: p_values[i]
+    )
+    m = len(order)
+    adj = [math.nan] * len(p_values)
     running = 0.0
     for rank, i in enumerate(order):
         running = max(running, min(1.0, (m - rank) * p_values[i]))

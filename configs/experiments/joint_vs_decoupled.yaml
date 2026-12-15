@@ -1,0 +1,23 @@
+name: joint_vs_decoupled
+description: >
+  E3 tests a 10% relative PWC increase and a 15% reduction in Wh per task.
+  The decoupled baseline selects a task by travel time before routing and battery
+  checks, and uses reactive charging. Both methods retain the same dispatch safeguards.
+base_config: configs/default.yaml
+seeds: { start: 1, count: 30 }
+figures: true
+overrides:
+  coordination: { mode: centralized, relay_planning: false }
+baseline: decoupled
+metrics: { pwc: higher, energy_per_task_wh: lower }
+ratios:
+  pwc_joint_over_decoupled: [joint, decoupled, pwc]
+  energy_joint_over_decoupled: [joint, decoupled, energy_per_task_wh]
+variants:
+  decoupled:
+    allocation: { algorithm: decoupled_nearest }
+    energy: { policy: reactive, reactive_threshold_frac: 0.20 }
+    routing: { cost_weights: { energy: 0.0 } }
+  joint:
+    allocation: { algorithm: energy_aware_insertion }
+    energy: { policy: queue_aware }

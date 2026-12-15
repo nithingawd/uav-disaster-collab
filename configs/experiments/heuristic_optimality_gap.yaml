@@ -1,0 +1,15 @@
+name: heuristic_optimality_gap
+kind: gap
+description: >
+  E7 compares insertion, insertion with ALNS and CBBA against the MILP incumbent.
+  CP-SAT status and bounds indicate whether the reference proved model optimality.
+base_config: configs/experiments/small_validation_base.yaml
+instances: 20
+processes: 8
+figures: true
+exact: milp_exact
+variants:
+  milp_exact: { allocation: { algorithm: milp_exact, milp: { workers: 1 } } }
+  insertion: { allocation: { algorithm: energy_aware_insertion } }
+  insertion_alns: { allocation: { algorithm: alns } }
+  cbba: { allocation: { algorithm: cbba } }

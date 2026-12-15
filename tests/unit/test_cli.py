@@ -61,3 +61,25 @@ def test_replay_command_rejects_bad_input(tmp_path):
     assert res.exit_code == 2 and "no config.yaml" in res.output
     res = runner.invoke(app, ["replay", str(tmp_path), "--export", "gif"])
     assert res.exit_code == 2 and "supported: mp4" in res.output
+
+
+def test_experiment_accepts_both_config_forms(monkeypatch, tmp_path):
+    from uavsim.experiments import runner as experiments
+
+    def experiment(config, out, *, workers, seed_count):
+        assert config.name == "study.yaml"
+        assert workers == 2 and seed_count == 1
+        report = out / "report.md"
+        report.write_text("# Study\n")
+        return report
+
+    monkeypatch.setattr(experiments, "run_experiment", experiment)
+    for config in (["study.yaml"], ["--config", "study.yaml"]):
+        result = runner.invoke(
+            app,
+            ["experiment", *config, "--out-dir", str(tmp_path), "--workers", "2", "--seeds", "1"],
+        )
+        assert result.exit_code == 0, result.output
+        assert "# Study" in result.stdout
+    result = runner.invoke(app, ["experiment", "study.yaml", "--config", "other.yaml"])
+    assert result.exit_code == 2

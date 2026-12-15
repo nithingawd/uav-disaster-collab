@@ -160,15 +160,23 @@ def run_cmd(
 
 @app.command("experiment")
 def experiment_cmd(
-    config: Annotated[Path, typer.Option(help="Experiment YAML (configs/experiments/).")],
+    experiment: Annotated[Path | None, typer.Argument(help="Experiment YAML.")] = None,
+    config: Annotated[Path | None, typer.Option(help="Experiment YAML.")] = None,
     out_dir: Annotated[Path | None, typer.Option(help="Output directory.")] = None,
+    workers: Annotated[int | None, typer.Option(min=1, max=8)] = None,
+    seeds: Annotated[
+        int | None, typer.Option(help="Use the first N configured seeds.", min=1)
+    ] = None,
 ) -> None:
     """Run an experiment (seeded comparison or optimality gap) and write its report."""
     from uavsim.experiments.runner import run_experiment
 
-    out = out_dir or Path("reports") / config.stem
+    path = experiment or config
+    if path is None or (experiment is not None and config is not None):
+        raise typer.BadParameter("Provide one experiment YAML, positionally or via --config.")
+    out = out_dir or Path("reports") / path.stem
     try:
-        report = run_experiment(config, out)
+        report = run_experiment(path, out, workers=workers, seed_count=seeds)
     except UavsimError as exc:
         console.print(str(exc), markup=False)
         raise typer.Exit(code=2) from exc

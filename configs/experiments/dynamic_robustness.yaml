@@ -1,0 +1,29 @@
+name: dynamic_robustness
+description: >
+  E6 varies one factor at a time from the default earthquake scenario.
+  MTBF is per UAV in seconds and arrival rate is tasks per minute.
+  The extra outages each last 20 minutes and begin at T+15 and T+55 minutes.
+base_config: configs/default.yaml
+seeds: { start: 1, count: 30 }
+figures: true
+baseline: default
+metrics: { pwc: higher, latency_p95_s: lower, latency_max_s: lower, replan_churn_mean: lower }
+variants:
+  default: {}
+  mtbf_10000:
+    scenario_patch: { generators: { uav_failures: { mtbf_s: 10000 } } }
+  mtbf_5000:
+    scenario_patch: { generators: { uav_failures: { mtbf_s: 5000 } } }
+  arrivals_1:
+    scenario_patch: { generators: { random_tasks: { rate_per_min: 1 } } }
+  arrivals_2:
+    scenario_patch: { generators: { random_tasks: { rate_per_min: 2 } } }
+  outages_0:
+    scenario_patch: { events_by_type: { STATION_OFFLINE: [] } }
+  outages_3:
+    scenario_patch:
+      events_by_type:
+        STATION_OFFLINE:
+          - { t: 900, payload: { station: B2, duration_s: 1200 } }
+          - { t: 1800, payload: { station: S1, duration_s: 1200 } }
+          - { t: 3300, payload: { station: B1, duration_s: 1200 } }

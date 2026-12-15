@@ -6,12 +6,16 @@ An experiment file (``configs/experiments/*.yaml``) has:
 - ``seeds``: a list, or ``{start, count}``;
 - ``overrides`` (optional): deep-merged into the base config for every variant;
 - ``variants``: name -> overrides deep-merged into the base config;
+- ``grid``: axis name -> value -> override, expanded across the named variants;
+- ``scenario_patch`` inside an override: scenario YAML overrides (optionally replacing
+  ``events_by_type`` or generating ``task_count`` assessment tasks for scalability);
 - ``simulate`` only: ``baseline`` (a variant name) and ``metrics`` (KPI -> ``higher`` or
   ``lower`` is better);
 - ``gap`` only: ``instances`` (count), ``exact`` (the variant used as the optimum);
 - ``ratios`` (optional, ``simulate``): name -> ``[numerator, denominator, metric]``; the
   report gives ``mean(numerator) / mean(denominator)`` with a paired bootstrap CI;
-- ``processes`` (default 8).
+- ``processes`` (1-8, default 8), ``figures`` (default off), and ``measure_memory``
+  (default off, uses a fresh worker per simulation).
 
 ``simulate`` runs every (variant, seed) as a full headless simulation with plan
 validation and writes ``results.csv``. ``gap`` runs one allocation round at ``t = 0`` on
@@ -19,63 +23,41 @@ each ``small_validation`` instance (``scenario.generator.small_instance``) and w
 ``gap.csv``. ``report`` turns either into ``report.md`` (mean and bootstrap 95% CI per
 variant; paired Wilcoxon tests against the baseline, Holm-corrected over the metrics).
 
-This is the Phase 5 subset of PRD 12's ``experiments/``; Phase 9 adds sweeps and figures.
 """
 
-import copy
 import csv
 import json
-import math
 import multiprocessing
+import re
+import sys
 import time
-from collections.abc import Mapping
-from concurrent.futures import ProcessPoolExecutor
-from dataclasses import dataclass, field
+from concurrent.futures import ProcessPoolExecutor, as_completed
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
 from uavsim.core.config import Config, parse_config, read_yaml
 from uavsim.core.errors import ConfigError
-from uavsim.metrics.stats import bootstrap_ci, holm, ratio_ci, wilcoxon_paired
-
-KPI_COLUMNS = (
-    "pwc",
-    "energy_per_task_wh",
-    "critical_response_time_s",
-    "deadline_satisfaction_rate",
-    "charging_queue_wait_min",
-    "fleet_utilisation",
-    "survey_coverage",
-    "battery_depletion_events",
-    "reserve_violations",
-    "comm_connectivity",
+from uavsim.experiments.report import (
+    COORD_COLUMNS as COORD_COLUMNS,
 )
-COUNT_COLUMNS = (
-    "collisions",
-    "hazard_incursion_ticks",
-    "invalid_plans",
-    "tasks_completed",
-    "allocations",
+from uavsim.experiments.report import (
+    COUNT_COLUMNS as COUNT_COLUMNS,
 )
-COORD_COLUMNS = (
-    "decentralized_allocations",
-    "mode_switches",
-    "merges",
-    "implicit_relays",
-    "implicit_relays_completed",
-    "duplicate_starts_blocked",
-    "cbba_rounds_mean",
-    "cbba_rounds_max",
-    "cbba_messages",
-    "cbba_converged_frac",
-    "cbba_resolutions",
-    "gcs_latency_max_s",
-    "decentralized_latency_max_s",
+from uavsim.experiments.report import (
+    KPI_COLUMNS as KPI_COLUMNS,
 )
-"""Coordination and CBBA metrics (Phase 6): ``summary["coordination"]``, ``["cbba"]``
-(prefixed ``cbba_``) and the per-group latency maxima in ``summary["timing"]``."""
-REPLAN_COLUMNS = ("rounds", "escalations", "churn_mean", "churn_max", "moved_tasks")
-"""Replanning metrics (Phase 7): ``summary["replanning"]``, prefixed ``replan_``."""
+from uavsim.experiments.report import (
+    REPLAN_COLUMNS,
+    write_report,
+)
+from uavsim.experiments.report import (
+    gap_report as gap_report,
+)
+from uavsim.experiments.report import (
+    simulation_report as simulation_report,
+)
+from uavsim.experiments.sweep import expand_grid, merge, write_scenario
 
 
 @dataclass(frozen=True)
@@ -94,16 +76,10 @@ class Experiment:
     processes: int
     root: Path
     ratios: dict[str, tuple[str, str, str]] = field(default_factory=dict)
-
-
-def _merge(a: dict[str, Any], b: Mapping[str, Any]) -> dict[str, Any]:
-    out = copy.deepcopy(a)
-    for k, v in b.items():
-        if isinstance(v, Mapping) and isinstance(out.get(k), dict):
-            out[k] = _merge(out[k], v)
-        else:
-            out[k] = copy.deepcopy(v)
-    return out
+    coordinates: dict[str, dict[str, Any]] = field(default_factory=dict)
+    figures: bool = False
+    measure_memory: bool = False
+    description: str = ""
 
 
 def load_experiment(path: str | Path, root: str | Path | None = None) -> Experiment:
@@ -120,7 +96,7 @@ def load_experiment(path: str | Path, root: str | Path | None = None) -> Experim
         base = read_yaml(base_dir / data["base_config"])
         if not isinstance(base, dict):
             raise ConfigError(f"{p}: base_config is not a mapping")
-        base = _merge(base, data.get("overrides") or {})
+        base = merge(base, data.get("overrides") or {})
         s = data.get("seeds", [base.get("sim", {}).get("seed", 0)])
         seeds = (
             tuple(range(int(s["start"]), int(s["start"]) + int(s["count"])))
@@ -128,6 +104,7 @@ def load_experiment(path: str | Path, root: str | Path | None = None) -> Experim
             else tuple(int(x) for x in s)
         )
         variants = {str(k): dict(v or {}) for k, v in data["variants"].items()}
+        variants, coordinates = expand_grid(variants, data.get("grid") or {})
     except KeyError as exc:
         raise ConfigError(f"{p}: missing key {exc}") from None
     baseline = data.get("baseline")
@@ -136,6 +113,13 @@ def load_experiment(path: str | Path, root: str | Path | None = None) -> Experim
     exact = data.get("exact")
     if exact is not None and exact not in variants:
         raise ConfigError(f"{p}: exact {exact!r} is not a variant")
+    instances = int(data.get("instances", 20))
+    if kind == "gap" and (exact is None or instances < 1):
+        raise ConfigError(f"{p}: gap experiments require exact and at least one instance")
+    if not variants or any(not re.fullmatch(r"[\w-]+", v) for v in variants):
+        raise ConfigError(
+            f"{p}: variants require names with letters, digits, underscores or hyphens"
+        )
     ratios: dict[str, tuple[str, str, str]] = {}
     for name, spec in (data.get("ratios") or {}).items():
         num, den, metric = (str(x) for x in spec)
@@ -143,6 +127,11 @@ def load_experiment(path: str | Path, root: str | Path | None = None) -> Experim
             if v not in variants:
                 raise ConfigError(f"{p}: ratio {name!r}: {v!r} is not a variant")
         ratios[str(name)] = (num, den, metric)
+    processes = int(data.get("processes", 8))
+    if not 1 <= processes <= 8:
+        raise ConfigError(f"{p}: processes must be between 1 and 8")
+    if not seeds or len(set(seeds)) != len(seeds):
+        raise ConfigError(f"{p}: seeds must be nonempty and unique")
     return Experiment(
         name=str(data.get("name", p.stem)),
         kind=kind,
@@ -151,18 +140,23 @@ def load_experiment(path: str | Path, root: str | Path | None = None) -> Experim
         variants=variants,
         baseline=baseline,
         metrics={str(k): str(v) for k, v in (data.get("metrics") or {}).items()},
-        instances=int(data.get("instances", 20)),
+        instances=instances,
         exact=exact,
-        processes=int(data.get("processes", 8)),
+        processes=processes,
         root=base_dir,
         ratios=ratios,
+        coordinates=coordinates,
+        figures=bool(data.get("figures", False)),
+        measure_memory=bool(data.get("measure_memory", False)),
+        description=str(data.get("description", "")),
     )
 
 
 def variant_config(exp: Experiment, variant: str, seed: int) -> Config:
     """The run config of one (variant, seed)."""
-    data = _merge(exp.base, exp.variants[variant])
-    data = _merge(data, {"sim": {"seed": seed}})
+    data = merge(exp.base, exp.variants[variant])
+    data = merge(data, {"sim": {"seed": seed}})
+    data.pop("scenario_patch", None)
     for key in ("uav_specs_file", "scenario"):
         q = Path(data[key])
         data[key] = str(q if q.is_absolute() else exp.root / q)
@@ -179,10 +173,24 @@ def _simulate_one(args: tuple[Experiment, str, int, str]) -> dict[str, Any]:
     from uavsim.sim.runner import run
 
     cfg = variant_config(exp, variant, seed)
+    patch = merge(exp.base, exp.variants[variant]).get("scenario_patch")
+    if patch:
+        cfg = write_scenario(cfg, patch, Path(out) / "runs" / variant / f"scenario-s{seed}.yaml")
     res = run(cfg, out_dir=Path(out) / "runs" / variant, validate_plans=True)
     s = res.summary
     k, c = s["kpis"], s["counts"]
-    row: dict[str, Any] = {"variant": variant, "seed": seed}
+    algorithms = {p["algorithm"] for p in res.engine.rec.plans if p.get("type") == "allocation"}
+    row: dict[str, Any] = {
+        "variant": variant,
+        "seed": seed,
+        "algorithms_used": ",".join(sorted(algorithms)),
+        **exp.coordinates.get(variant, {}),
+        "mtbf_s": res.engine.world.scenario.generators.uav_failures.mtbf_s,
+        "arrival_rate_per_min": res.engine.world.scenario.generators.random_tasks.rate_per_min,
+        "scripted_outages": sum(
+            e.type == "STATION_OFFLINE" for e in res.engine.world.scenario.events
+        ),
+    }
     row.update({m: k.get(m) for m in KPI_COLUMNS})
     row.update({m: c.get(m) for m in COUNT_COLUMNS})
     lat = k.get("replanning_latency_s") or {}
@@ -193,6 +201,11 @@ def _simulate_one(args: tuple[Experiment, str, int, str]) -> dict[str, Any]:
     for m in REPLAN_COLUMNS:
         row[f"replan_{m}"] = rp.get(m)
     row["wall_s"] = s["timing"]["wall_s"]
+    if exp.measure_memory and sys.platform in {"linux", "darwin"}:
+        import resource
+
+        unit = 1024 if sys.platform == "linux" else 1024**2
+        row["peak_rss_mib"] = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / unit
     co, cb, tm = s.get("coordination", {}), s.get("cbba", {}), s["timing"]
     for m in COORD_COLUMNS:
         if m.startswith("cbba_"):
@@ -207,10 +220,22 @@ def _simulate_one(args: tuple[Experiment, str, int, str]) -> dict[str, Any]:
 def run_simulations(exp: Experiment, out: Path) -> list[dict[str, Any]]:
     """Every (variant, seed) as a full simulation; writes ``results.csv``."""
     out.mkdir(parents=True, exist_ok=True)
-    jobs = [(exp, v, s, str(out)) for v in exp.variants for s in exp.seeds]
-    with ProcessPoolExecutor(exp.processes, mp_context=multiprocessing.get_context("spawn")) as ex:
-        rows = list(ex.map(_simulate_one, jobs))
-    _write_csv(out / "results.csv", rows)
+    jobs = [(exp, v, s, str(out)) for s in exp.seeds for v in exp.variants]
+    partial = out / "results.partial.csv"
+    rows = []
+    with ProcessPoolExecutor(
+        exp.processes,
+        mp_context=multiprocessing.get_context("spawn"),
+        max_tasks_per_child=1 if exp.measure_memory else None,
+    ) as ex:
+        futures = [ex.submit(_simulate_one, job) for job in jobs]
+        for future in as_completed(futures):
+            rows.append(future.result())
+            _write_csv(partial, rows)
+    order = {v: i for i, v in enumerate(exp.variants)}
+    rows.sort(key=lambda r: (order[r["variant"]], r["seed"]))
+    _write_csv(partial, rows)
+    partial.replace(out / "results.csv")
     return rows
 
 
@@ -281,146 +306,43 @@ def _write_csv(path: Path, rows: list[dict[str, Any]]) -> None:
         w.writerows(rows)
 
 
-def _num(v: object) -> float:
-    try:
-        x = float(v)  # type: ignore[arg-type]
-    except (TypeError, ValueError):
-        return math.nan
-    return x
-
-
-def _fmt(x: float, digits: int = 3) -> str:
-    return "-" if not math.isfinite(x) else f"{x:.{digits}f}"
-
-
-def simulation_report(exp: Experiment, rows: list[dict[str, Any]]) -> str:
-    """Markdown summary: mean [95% CI] per variant, and tests against the baseline."""
-    lines = [f"# {exp.name}", "", f"Seeds: {len(exp.seeds)} ({exp.seeds[0]}..{exp.seeds[-1]})", ""]
-    replan = [f"replan_{m}" for m in REPLAN_COLUMNS]
-    lat = ["latency_mean_s", "latency_p95_s", "latency_max_s"]
-    cols = [*KPI_COLUMNS, *COUNT_COLUMNS, *COORD_COLUMNS, *replan, *lat, "wall_s"]
-    lines += ["| metric | " + " | ".join(exp.variants) + " |", "|---|" + "---|" * len(exp.variants)]
-    for c in cols:
-        cells = []
-        for v in exp.variants:
-            ci = bootstrap_ci([_num(r.get(c)) for r in rows if r["variant"] == v])
-            cells.append(f"{_fmt(ci.mean)} [{_fmt(ci.lo)}, {_fmt(ci.hi)}]")
-        lines.append(f"| {c} | " + " | ".join(cells) + " |")
-    if exp.baseline is not None and exp.metrics:
-        lines += [
-            "",
-            f"Paired Wilcoxon signed-rank vs `{exp.baseline}` (Holm over the metrics):",
-            "",
-        ]
-        lines.append(
-            "| variant | metric | better if | mean diff | wins/losses | p | p (Holm) | verdict |"
-        )
-        lines.append("|---|---|---|---|---|---|---|---|")
-        by_seed = {(r["variant"], r["seed"]): r for r in rows}
-        for v in exp.variants:
-            if v == exp.baseline:
-                continue
-            tests = []
-            for m, direction in exp.metrics.items():
-                a = [_num(by_seed[(v, s)][m]) for s in exp.seeds]
-                b = [_num(by_seed[(exp.baseline, s)][m]) for s in exp.seeds]
-                tests.append((m, direction, wilcoxon_paired(a, b)))
-            adj = holm([t.p_value for _, _, t in tests])
-            for (m, direction, t), pa in zip(tests, adj, strict=True):
-                good = t.mean_diff > 0 if direction == "higher" else t.mean_diff < 0
-                verdict = "better" if good and pa < 0.05 else ("worse" if pa < 0.05 else "n.s.")
-                lines.append(
-                    f"| {v} | {m} | {direction} | {_fmt(t.mean_diff)} | {t.wins}/{t.losses} | "
-                    f"{_fmt(t.p_value, 4)} | {_fmt(pa, 4)} | {verdict} |"
-                )
-    if exp.ratios:
-        by_seed = {(r["variant"], r["seed"]): r for r in rows}
-        lines += ["", "Ratio of means (paired by seed, bootstrap 95% CI):", ""]
-        lines += ["| ratio | variants | metric | ratio | 95% CI | n |", "|---|---|---|---|---|---|"]
-        for name, (num, den, m) in exp.ratios.items():
-            a = [_num(by_seed[(num, s)][m]) if (num, s) in by_seed else math.nan for s in exp.seeds]
-            b = [_num(by_seed[(den, s)][m]) if (den, s) in by_seed else math.nan for s in exp.seeds]
-            ci = ratio_ci(a, b)
-            lines.append(
-                f"| {name} | `{num}` / `{den}` | {m} | {_fmt(ci.mean)} | "
-                f"[{_fmt(ci.lo)}, {_fmt(ci.hi)}] | {ci.n} |"
-            )
-    return "\n".join(lines) + "\n"
-
-
-def gap_report(exp: Experiment, rows: list[dict[str, Any]]) -> str:
-    """Markdown summary of the optimality gap against ``exp.exact``."""
-    assert exp.exact is not None
-    ref = {r["instance"]: r for r in rows if r["variant"] == exp.exact}
-    lines = [f"# {exp.name}", "", f"Instances: {exp.instances}; optimum: `{exp.exact}`", ""]
-    status = [str(r["milp_status"]) for r in ref.values()]
-    lines.append(
-        "MILP status: "
-        + ", ".join(f"{s} x{status.count(s)}" for s in sorted(set(status)))
-        + "; mean wall "
-        + _fmt(sum(_num(r["wall_s"]) for r in ref.values()) / max(1, len(ref)), 1)
-        + " s"
-    )
-    bounds = [
-        (_num(r["milp_bound"]) - _num(r["milp_objective"])) / max(abs(_num(r["milp_bound"])), 1e-9)
-        for r in ref.values()
-        if r["milp_objective"] not in (None, "")
-    ]
-    if bounds:
-        lines.append(
-            f"MILP model gap to its own bound: mean {100 * sum(bounds) / len(bounds):.2f}%"
-        )
-    lines += [
-        "",
-        "Gap = (J_exact - J_variant) / |J_exact| on the PRD 8.3 objective (same evaluator).",
-        "`planned`: routes as optimised; `executed`: after the exact path rebuild.",
-        "",
-        "| variant | gap planned (mean) | gap planned [95% CI] | gap executed (mean) | "
-        "assigned | violations | wall s |",
-        "|---|---|---|---|---|---|---|",
-    ]
-    for v in exp.variants:
-        mine = [r for r in rows if r["variant"] == v]
-        gp: list[float] = []
-        ge: list[float] = []
-        for r in mine:
-            e = ref.get(r["instance"])
-            if e is None:
-                continue
-            for key, acc in (("objective_planned", gp), ("objective_executed", ge)):
-                jr, jv = _num(e[key]), _num(r[key])
-                acc.append((jr - jv) / max(abs(jr), 1e-9))
-        ci = bootstrap_ci(gp)
-        lines.append(
-            f"| {v} | {100 * ci.mean:.2f}% | [{100 * ci.lo:.2f}%, {100 * ci.hi:.2f}%] | "
-            f"{100 * (sum(ge) / max(1, len(ge))):.2f}% | "
-            f"{sum(int(r['assigned']) for r in mine)}/{sum(int(r['tasks']) for r in mine)} | "
-            f"{sum(int(r['violations']) for r in mine)} | "
-            f"{_fmt(sum(_num(r['wall_s']) for r in mine) / max(1, len(mine)), 2)} |"
-        )
-    return "\n".join(lines) + "\n"
-
-
-def run_experiment(path: str | Path, out: str | Path, root: str | Path | None = None) -> Path:
+def run_experiment(
+    path: str | Path,
+    out: str | Path,
+    root: str | Path | None = None,
+    *,
+    workers: int | None = None,
+    seed_count: int | None = None,
+) -> Path:
     """Run an experiment file and write its CSV, ``report.md`` and ``experiment.json``."""
     exp = load_experiment(path, root)
+    if workers is not None:
+        if not 1 <= workers <= 8:
+            raise ConfigError("workers must be between 1 and 8")
+        exp = replace(exp, processes=workers)
+    if seed_count is not None:
+        if not 1 <= seed_count <= len(exp.seeds):
+            raise ConfigError(f"seeds must be between 1 and {len(exp.seeds)}")
+        exp = replace(exp, seeds=exp.seeds[:seed_count])
     out_dir = Path(out)
     t0 = time.perf_counter()
-    if exp.kind == "gap":
-        report = gap_report(exp, run_gap(exp, out_dir))
-    else:
-        report = simulation_report(exp, run_simulations(exp, out_dir))
-    (out_dir / "report.md").write_text(report)
+    rows = run_gap(exp, out_dir) if exp.kind == "gap" else run_simulations(exp, out_dir)
     (out_dir / "experiment.json").write_text(
         json.dumps(
             {
                 "name": exp.name,
                 "kind": exp.kind,
+                "source": str(path),
+                "base": exp.base,
                 "seeds": list(exp.seeds),
                 "variants": exp.variants,
+                "coordinates": exp.coordinates,
+                "processes": exp.processes,
+                "instances": exp.instances if exp.kind == "gap" else None,
+                "completed_rows": len(rows),
                 "wall_s": time.perf_counter() - t0,
             },
             indent=1,
         )
     )
-    return out_dir / "report.md"
+    return write_report(exp, rows, out_dir)

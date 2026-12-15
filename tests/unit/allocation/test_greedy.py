@@ -124,3 +124,13 @@ def test_assigned_tasks_are_not_offered_again(engine):
     assert not set(first.meta["assigned"].values()) & set(
         k for k, v in snap.tasks.items() if v.status == TaskStatus.PENDING
     )
+
+
+def test_decoupled_nearest_keeps_dispatch_reserve_checks(engine):
+    ctx = AllocationContext(engine.cfg, engine.navigator)
+    decoupled = make_allocator("decoupled_nearest", ctx)
+    snap, greedy_plan = _round(engine)
+    plan = decoupled.allocate(snap, engine.current_plan(), engine.oracle, engine.energy)
+    assert plan.algorithm == "decoupled_nearest"
+    assert len(plan.meta["assigned"]) < len(greedy_plan.meta["assigned"])
+    assert validate_plan(plan, snap, engine.energy) == []

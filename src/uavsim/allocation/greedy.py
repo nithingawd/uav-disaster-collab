@@ -59,6 +59,7 @@ class GreedyNearest(TaskAllocator):
     """Each idle UAV takes the nearest feasible task (baseline)."""
 
     name = "greedy_nearest"
+    candidate_limit: int | None = None
 
     def __init__(self, ctx: AllocationContext) -> None:
         self.ctx = ctx
@@ -155,7 +156,7 @@ class GreedyNearest(TaskAllocator):
         )
         tries = 0
         state = self._state_key(uav, kit.builder)
-        for task in ranked:
+        for task in ranked[: self.candidate_limit]:
             key = (uav.id, task.id)
             if self._rejected.get(key) == state:
                 continue
@@ -203,3 +204,17 @@ def _first_task(plan: UAVPlan) -> str:
 
 
 register_allocator(GreedyNearest.name, GreedyNearest)
+
+
+class DecoupledNearest(GreedyNearest):
+    """Commit to the nearest candidate before routing and battery checks.
+
+    A rejected choice leaves the UAV idle or charging this round, with the same
+    dispatch safeguards as GreedyNearest.
+    """
+
+    name = "decoupled_nearest"
+    candidate_limit = 1
+
+
+register_allocator(DecoupledNearest.name, DecoupledNearest)
