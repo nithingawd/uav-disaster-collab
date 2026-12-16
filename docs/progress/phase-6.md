@@ -1,5 +1,26 @@
 # Phase 6: Decentralized Collaboration (CBBA) and Hybrid Coordination
 
+## Historical refresh, 2026-12-16
+
+All original treatments and paired seeds or instances were rerun on `0326eb9`.
+
+Full-connectivity EA-CBBA achieved 99.9% of centralized insertion PWC (95% CI 98.1% to 101.9%). The 90% target was met.
+
+All 90 full-connectivity missions had zero depletions, invalid plans and
+collisions.
+[Refreshed report](../../reports/phase6/full_connectivity/report.md)
+
+Blackout hybrid with relay planning achieved 93.8% of no-blackout centralized PWC (95% CI 91.8% to 95.8%). The 80% PWC target was met. Relay planning changed mean connectivity by +1.05 percentage points against hybrid with the same relay role (Holm p=0.489).
+
+The hybrid treatment with relay planning had zero depletions. Across the
+blackout batch, decentralized seed 12 recorded one depletion and plain
+hybrid seed 15 recorded one collision. All 180 missions had zero invalid
+plans. The connectivity difference with relay planning did not reach the
+0.05 significance threshold.
+[Refreshed report](../../reports/phase6/comm_blackout/report.md)
+
+## Original phase record
+
 Date: 2026-11-30
 
 ## Integration check, 2026-12-15

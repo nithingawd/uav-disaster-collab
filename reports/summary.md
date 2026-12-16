@@ -32,5 +32,7 @@ figures. [E2 diagnostic](smoke/energy_policy_comparison/report.md) ·
 [E5 diagnostic](smoke/scalability/report.md) ·
 [E6 diagnostic](smoke/dynamic_robustness/report.md)
 
-The checked-in Phase 5 and Phase 6 results are historical. They predate the
-simulator fixes recorded in [Phase 8](../docs/progress/phase-8.md).
+The Phase 5 and Phase 6 studies were rerun on 2026-12-16 after the Phase 8 fixes.
+[Phase 5 acceptance](phase5/acceptance/report.md) · [Phase 5 gap](phase5/gap/report.md) ·
+[Phase 6 full connectivity](phase6/full_connectivity/report.md) ·
+[Phase 6 blackout](phase6/comm_blackout/report.md)

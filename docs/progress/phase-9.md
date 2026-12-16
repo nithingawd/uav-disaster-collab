@@ -2,8 +2,8 @@
 
 Phase 9 proceeds from `main` at `f007e40`. Phase 8 automated checks passed,
 with human operator testing and full accessibility sign-off deferred per the
-handoff. The frontend redesign, historical Phase 5–6 reruns and Phase 10
-remain deferred. [Phase 8 evidence](phase-8.md)
+handoff. The Phase 5–6 studies were refreshed after Phase 9. The frontend redesign and
+Phase 10 remain deferred. [Phase 8 evidence](phase-8.md)
 
 ## Implementation
 

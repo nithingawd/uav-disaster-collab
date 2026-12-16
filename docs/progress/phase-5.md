@@ -1,5 +1,23 @@
 # Phase 5: Centralized Task Allocation and Energy Integration
 
+## Historical refresh, 2026-12-16
+
+All original treatments and paired seeds or instances were rerun on `0326eb9`.
+
+- Insertion + QueueAware met the revised acceptance criterion. Mean differences against Greedy + Reactive were -14.78 Wh/task (Holm p=2.05e-07), -256.0 s critical response (Holm p=5.59e-09), and -2.24 percentage points PWC.
+- ALNS + QueueAware met the revised acceptance criterion. Mean differences against Greedy + Reactive were -20.10 Wh/task (Holm p=5.59e-09), -252.2 s critical response (Holm p=5.59e-09), and -1.27 percentage points PWC.
+
+The batch recorded one depletion and one collision. All 90 missions had
+zero invalid plans.
+[Refreshed report](../../reports/phase5/acceptance/report.md)
+
+Across 20 gap instances, CP-SAT proved optimality in one case and returned
+feasible incumbents in 19. ALNS averaged a 0.11% planned gap to the reference
+incumbents (95% CI −0.02% to +0.31%).
+[Refreshed report](../../reports/phase5/gap/report.md)
+
+## Original phase record
+
 Date: 2026-11-29
 
 ## What was built
