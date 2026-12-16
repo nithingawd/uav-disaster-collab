@@ -1,5 +1,7 @@
 # phase6_comm_blackout
 
+> Historical results from before the simulator fixes documented in Phase 8.
+
 Seeds: 30 (1..30)
 
 | metric | central_noblackout | central_blackout | decentralized_blackout | hybrid_blackout | hybrid_blackout_norelay | hybrid_blackout_plain |

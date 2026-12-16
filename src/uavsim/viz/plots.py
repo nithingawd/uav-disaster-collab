@@ -14,6 +14,7 @@ import json
 import math
 import re
 from collections.abc import Iterable, Mapping, Sequence
+from itertools import combinations
 from pathlib import Path
 from typing import Any
 
@@ -698,6 +699,7 @@ def plot_scalability(results: pd.DataFrame, x: str, y: str, variant_col: str = "
                 [m for m, _, _ in means],
                 yerr=[[lo for _, lo, _ in means], [hi for _, _, hi in means]],
                 elinewidth=style.size("hairline"),
+                label=str(v),
                 **st,
             )
             ax.annotate(
@@ -711,6 +713,14 @@ def plot_scalability(results: pd.DataFrame, x: str, y: str, variant_col: str = "
         ax.set_xlabel(label(x))
         ax.set_ylabel(label(y))
         fig.tight_layout()
+        if len(ax.texts) > 1:
+            fig.draw_without_rendering()
+            bounds = [text.get_window_extent() for text in ax.texts]
+            if any(a.overlaps(b) for a, b in combinations(bounds, 2)):
+                for text in list(ax.texts):
+                    text.remove()
+                ax.legend(loc="lower left", bbox_to_anchor=(0, 1), ncols=2)
+                fig.tight_layout()
     return fig
 
 

@@ -1,0 +1,405 @@
+{
+ "name": "energy_policy_comparison",
+ "kind": "simulate",
+ "seeds": [
+  1
+ ],
+ "variants": {
+  "reactive_partial-false_swap-false": {
+   "energy": {
+    "policy": "reactive",
+    "partial_charging": false
+   },
+   "stations": [
+    {
+     "id": "B1",
+     "pos": [
+      1000,
+      1000,
+      0
+     ],
+     "slots": 4,
+     "charge_power_w": 600
+    },
+    {
+     "id": "B2",
+     "pos": [
+      9000,
+      1500,
+      0
+     ],
+     "slots": 3,
+     "charge_power_w": 600
+    },
+    {
+     "id": "S1",
+     "pos": [
+      5000,
+      6000,
+      0
+     ],
+     "slots": 2,
+     "charge_power_w": 400
+    },
+    {
+     "id": "M1",
+     "pos": [
+      3000,
+      8000,
+      0
+     ],
+     "slots": 2,
+     "charge_power_w": 400,
+     "mobile": true
+    }
+   ]
+  },
+  "reactive_partial-false_swap-true": {
+   "energy": {
+    "policy": "reactive",
+    "partial_charging": false
+   }
+  },
+  "reactive_partial-true_swap-false": {
+   "energy": {
+    "policy": "reactive",
+    "partial_charging": true
+   },
+   "stations": [
+    {
+     "id": "B1",
+     "pos": [
+      1000,
+      1000,
+      0
+     ],
+     "slots": 4,
+     "charge_power_w": 600
+    },
+    {
+     "id": "B2",
+     "pos": [
+      9000,
+      1500,
+      0
+     ],
+     "slots": 3,
+     "charge_power_w": 600
+    },
+    {
+     "id": "S1",
+     "pos": [
+      5000,
+      6000,
+      0
+     ],
+     "slots": 2,
+     "charge_power_w": 400
+    },
+    {
+     "id": "M1",
+     "pos": [
+      3000,
+      8000,
+      0
+     ],
+     "slots": 2,
+     "charge_power_w": 400,
+     "mobile": true
+    }
+   ]
+  },
+  "reactive_partial-true_swap-true": {
+   "energy": {
+    "policy": "reactive",
+    "partial_charging": true
+   }
+  },
+  "predictive_partial-false_swap-false": {
+   "energy": {
+    "policy": "predictive",
+    "partial_charging": false
+   },
+   "stations": [
+    {
+     "id": "B1",
+     "pos": [
+      1000,
+      1000,
+      0
+     ],
+     "slots": 4,
+     "charge_power_w": 600
+    },
+    {
+     "id": "B2",
+     "pos": [
+      9000,
+      1500,
+      0
+     ],
+     "slots": 3,
+     "charge_power_w": 600
+    },
+    {
+     "id": "S1",
+     "pos": [
+      5000,
+      6000,
+      0
+     ],
+     "slots": 2,
+     "charge_power_w": 400
+    },
+    {
+     "id": "M1",
+     "pos": [
+      3000,
+      8000,
+      0
+     ],
+     "slots": 2,
+     "charge_power_w": 400,
+     "mobile": true
+    }
+   ]
+  },
+  "predictive_partial-false_swap-true": {
+   "energy": {
+    "policy": "predictive",
+    "partial_charging": false
+   }
+  },
+  "predictive_partial-true_swap-false": {
+   "energy": {
+    "policy": "predictive",
+    "partial_charging": true
+   },
+   "stations": [
+    {
+     "id": "B1",
+     "pos": [
+      1000,
+      1000,
+      0
+     ],
+     "slots": 4,
+     "charge_power_w": 600
+    },
+    {
+     "id": "B2",
+     "pos": [
+      9000,
+      1500,
+      0
+     ],
+     "slots": 3,
+     "charge_power_w": 600
+    },
+    {
+     "id": "S1",
+     "pos": [
+      5000,
+      6000,
+      0
+     ],
+     "slots": 2,
+     "charge_power_w": 400
+    },
+    {
+     "id": "M1",
+     "pos": [
+      3000,
+      8000,
+      0
+     ],
+     "slots": 2,
+     "charge_power_w": 400,
+     "mobile": true
+    }
+   ]
+  },
+  "predictive_partial-true_swap-true": {
+   "energy": {
+    "policy": "predictive",
+    "partial_charging": true
+   }
+  },
+  "queue_aware_partial-false_swap-false": {
+   "energy": {
+    "policy": "queue_aware",
+    "partial_charging": false
+   },
+   "stations": [
+    {
+     "id": "B1",
+     "pos": [
+      1000,
+      1000,
+      0
+     ],
+     "slots": 4,
+     "charge_power_w": 600
+    },
+    {
+     "id": "B2",
+     "pos": [
+      9000,
+      1500,
+      0
+     ],
+     "slots": 3,
+     "charge_power_w": 600
+    },
+    {
+     "id": "S1",
+     "pos": [
+      5000,
+      6000,
+      0
+     ],
+     "slots": 2,
+     "charge_power_w": 400
+    },
+    {
+     "id": "M1",
+     "pos": [
+      3000,
+      8000,
+      0
+     ],
+     "slots": 2,
+     "charge_power_w": 400,
+     "mobile": true
+    }
+   ]
+  },
+  "queue_aware_partial-false_swap-true": {
+   "energy": {
+    "policy": "queue_aware",
+    "partial_charging": false
+   }
+  },
+  "queue_aware_partial-true_swap-false": {
+   "energy": {
+    "policy": "queue_aware",
+    "partial_charging": true
+   },
+   "stations": [
+    {
+     "id": "B1",
+     "pos": [
+      1000,
+      1000,
+      0
+     ],
+     "slots": 4,
+     "charge_power_w": 600
+    },
+    {
+     "id": "B2",
+     "pos": [
+      9000,
+      1500,
+      0
+     ],
+     "slots": 3,
+     "charge_power_w": 600
+    },
+    {
+     "id": "S1",
+     "pos": [
+      5000,
+      6000,
+      0
+     ],
+     "slots": 2,
+     "charge_power_w": 400
+    },
+    {
+     "id": "M1",
+     "pos": [
+      3000,
+      8000,
+      0
+     ],
+     "slots": 2,
+     "charge_power_w": 400,
+     "mobile": true
+    }
+   ]
+  },
+  "queue_aware_partial-true_swap-true": {
+   "energy": {
+    "policy": "queue_aware",
+    "partial_charging": true
+   }
+  }
+ },
+ "coordinates": {
+  "reactive_partial-false_swap-false": {
+   "treatment": "reactive",
+   "partial": "false",
+   "swap": "false"
+  },
+  "reactive_partial-false_swap-true": {
+   "treatment": "reactive",
+   "partial": "false",
+   "swap": "true"
+  },
+  "reactive_partial-true_swap-false": {
+   "treatment": "reactive",
+   "partial": "true",
+   "swap": "false"
+  },
+  "reactive_partial-true_swap-true": {
+   "treatment": "reactive",
+   "partial": "true",
+   "swap": "true"
+  },
+  "predictive_partial-false_swap-false": {
+   "treatment": "predictive",
+   "partial": "false",
+   "swap": "false"
+  },
+  "predictive_partial-false_swap-true": {
+   "treatment": "predictive",
+   "partial": "false",
+   "swap": "true"
+  },
+  "predictive_partial-true_swap-false": {
+   "treatment": "predictive",
+   "partial": "true",
+   "swap": "false"
+  },
+  "predictive_partial-true_swap-true": {
+   "treatment": "predictive",
+   "partial": "true",
+   "swap": "true"
+  },
+  "queue_aware_partial-false_swap-false": {
+   "treatment": "queue_aware",
+   "partial": "false",
+   "swap": "false"
+  },
+  "queue_aware_partial-false_swap-true": {
+   "treatment": "queue_aware",
+   "partial": "false",
+   "swap": "true"
+  },
+  "queue_aware_partial-true_swap-false": {
+   "treatment": "queue_aware",
+   "partial": "true",
+   "swap": "false"
+  },
+  "queue_aware_partial-true_swap-true": {
+   "treatment": "queue_aware",
+   "partial": "true",
+   "swap": "true"
+  }
+ },
+ "processes": 1,
+ "wall_s": 85.83166078799968,
+ "source": "reports/smoke/energy_policy_comparison/experiment.yaml",
+ "completed_rows": 12
+}

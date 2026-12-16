@@ -1,0 +1,81 @@
+name: scalability
+description: Diagnostic smoke run. Seed 1, 180 s simulated horizon.
+base_config: configs/default.yaml
+seeds:
+- 1
+figures: true
+measure_memory: true
+overrides:
+  scenario: scenarios/stress_large.yaml
+  allocation:
+    algorithm: energy_aware_insertion
+  coordination:
+    mode: centralized
+    relay_planning: false
+  sim:
+    duration_s: 180
+baseline: insertion_n_uavs-13_n_tasks-60
+metrics:
+  latency_p95_s: lower
+  pwc: higher
+  peak_rss_mib: lower
+variants:
+  insertion: {}
+grid:
+  n_uavs:
+    5:
+      fleet:
+      - cls: SCOUT
+        count: 2
+        base: B1
+      - cls: HEAVY
+        count: 1
+        base: B1
+      - cls: VTOL
+        count: 1
+        base: B2
+      - cls: RELAY
+        count: 1
+        base: B2
+    13: {}
+    25:
+      fleet:
+      - cls: SCOUT
+        count: 12
+        base: B1
+      - cls: HEAVY
+        count: 5
+        base: B1
+      - cls: VTOL
+        count: 4
+        base: B2
+      - cls: RELAY
+        count: 4
+        base: B2
+    40:
+      fleet:
+      - cls: SCOUT
+        count: 18
+        base: B1
+      - cls: HEAVY
+        count: 10
+        base: B1
+      - cls: VTOL
+        count: 6
+        base: B2
+      - cls: RELAY
+        count: 6
+        base: B2
+  n_tasks:
+    20:
+      scenario_patch:
+        task_count: 20
+    60:
+      scenario_patch:
+        task_count: 60
+    120:
+      scenario_patch:
+        task_count: 120
+    200:
+      scenario_patch:
+        task_count: 200

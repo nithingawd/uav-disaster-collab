@@ -1,0 +1,13 @@
+{
+ "name": "default_golden",
+ "kind": "simulate",
+ "seeds": [
+  1,
+  2,
+  3
+ ],
+ "variants": {
+  "default": {}
+ },
+ "wall_s": 342.8367214560003
+}

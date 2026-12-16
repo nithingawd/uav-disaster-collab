@@ -1,5 +1,7 @@
 # phase5_acceptance
 
+> Historical results from before the simulator fixes documented in Phase 8.
+
 Seeds: 30 (1..30)
 
 | metric | greedy_reactive | eai_queue_aware | alns_queue_aware |

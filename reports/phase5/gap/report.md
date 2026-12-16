@@ -1,5 +1,7 @@
 # small_validation_gap
 
+> Historical results from before the simulator fixes documented in Phase 8.
+
 Instances: 20; optimum: `milp_exact`
 
 MILP status: FEASIBLE x19, OPTIMAL x1; mean wall 51.1 s

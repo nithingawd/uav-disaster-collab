@@ -1,0 +1,67 @@
+{
+ "name": "allocation_comparison",
+ "kind": "simulate",
+ "seeds": [
+  1,
+  2,
+  3,
+  4,
+  5,
+  6,
+  7,
+  8,
+  9,
+  10,
+  11,
+  12,
+  13,
+  14,
+  15,
+  16,
+  17,
+  18,
+  19,
+  20,
+  21,
+  22,
+  23,
+  24,
+  25,
+  26,
+  27,
+  28,
+  29,
+  30
+ ],
+ "variants": {
+  "greedy_nearest": {
+   "allocation": {
+    "algorithm": "greedy_nearest"
+   }
+  },
+  "hungarian_rolling": {
+   "allocation": {
+    "algorithm": "hungarian_rolling"
+   }
+  },
+  "sequential_auction": {
+   "allocation": {
+    "algorithm": "sequential_auction"
+   }
+  },
+  "insertion_alns": {
+   "allocation": {
+    "algorithm": "alns"
+   }
+  },
+  "energy_aware_cbba": {
+   "allocation": {
+    "algorithm": "energy_aware_cbba"
+   }
+  }
+ },
+ "wall_s": 2447.6382284829997,
+ "source": "configs/experiments/allocation_comparison.yaml",
+ "processes": 7,
+ "completed_rows": 150
+}

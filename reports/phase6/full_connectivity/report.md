@@ -1,5 +1,7 @@
 # phase6_full_connectivity
 
+> Historical results from before the simulator fixes documented in Phase 8.
+
 Seeds: 30 (1..30)
 
 | metric | eai_central | ea_cbba_decentralized | cbba_decentralized |

@@ -118,6 +118,19 @@ def test_scalability_curves_for_a_size_sweep(tmp_path):
     assert {"scalability_wall_s.png", "scalability_pwc.png"} <= names
 
 
+def test_scalability_uses_legend_when_end_labels_overlap():
+    rows = pd.DataFrame(
+        {
+            "variant": ["hybrid", "hybrid", "hybrid_relay", "hybrid_relay"],
+            "x": [0, 1, 0, 1],
+            "pwc": [0.5, 0.6, 0.7, 0.6],
+        }
+    )
+    ax = plots.plot_scalability(rows, "x", "pwc").axes[0]
+    assert not ax.texts
+    assert [t.get_text() for t in ax.get_legend().get_texts()] == ["hybrid", "hybrid_relay"]
+
+
 def test_kpi_bars_show_the_mean_per_variant(tmp_path):
     res = pd.read_csv(_experiment(tmp_path) / "results.csv")
     fig = plots.plot_kpi_bars(res, "pwc")
