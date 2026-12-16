@@ -1,0 +1,7 @@
+#!/bin/sh
+set -eu
+cd -- "$(dirname -- "$0")/.."
+if [ -x .venv/bin/uavsim ]; then
+  exec .venv/bin/uavsim dashboard --research --open "$@"
+fi
+exec uv run uavsim dashboard --research --open "$@"

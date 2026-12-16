@@ -50,6 +50,22 @@ def expand_grid(
     return expanded, coordinates
 
 
+def assessment_tasks(cfg: Config, count: int) -> list[dict[str, Any]]:
+    rng = RNGFactory(cfg.sim.seed).stream("scalability.tasks")
+    sx, sy = cfg.world.size_m
+    mx, my = min(300, sx / 4), min(300, sy / 4)
+    return [
+        {
+            "id": f"ASSESS-{i + 1:03d}",
+            "type": "ASSESS",
+            "priority": 1 + i % 5,
+            "pos": [float(x), float(y), 150.0],
+            "soft_deadline": cfg.sim.duration_s,
+        }
+        for i, (x, y) in enumerate(rng.uniform([mx, my], [sx - mx, sy - my], (count, 2)))
+    ]
+
+
 def write_scenario(cfg: Config, patch: dict[str, Any], out: Path) -> Config:
     """Apply generator patches and replace scripted events by type."""
     source = read_yaml(cfg.scenario)
@@ -64,18 +80,7 @@ def write_scenario(cfg: Config, patch: dict[str, Any], out: Path) -> Config:
             {"type": kind, **event} for kind, group in events.items() for event in group
         ]
     if (count := patch.get("task_count")) is not None:
-        rng = RNGFactory(cfg.sim.seed).stream("scalability.tasks")
-        sx, sy = cfg.world.size_m
-        scenario["tasks"] = [
-            {
-                "id": f"ASSESS-{i + 1:03d}",
-                "type": "ASSESS",
-                "priority": 1 + i % 5,
-                "pos": [float(x), float(y), 150.0],
-                "soft_deadline": cfg.sim.duration_s,
-            }
-            for i, (x, y) in enumerate(rng.uniform([300, 300], [sx - 300, sy - 300], (count, 2)))
-        ]
+        scenario["tasks"] = assessment_tasks(cfg, count)
     out.parent.mkdir(parents=True, exist_ok=True)
     content = yaml.safe_dump(scenario, sort_keys=False)
     digest = sha256(content.encode()).hexdigest()[:12]

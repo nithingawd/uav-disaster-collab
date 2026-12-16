@@ -1,7 +1,7 @@
 // Top bar: mode mark, mission clock, data age (stale marked), coordination, sim controls,
 // alert count, theme; replay picker (any non-fixture mode), Export MP4 in replay; algorithm
 // switch in research mode only (PRD 21.4 item 8).
-import { useEffect, useState } from "react";
+import { useEffect, useState, type Ref } from "react";
 import { api, type RunInfo, type State } from "../api/client";
 import { Icon } from "../components/Icon";
 import { ageLabel, isStale, setTheme, useConsole } from "../state/store";
@@ -131,20 +131,37 @@ function ResearchControls({ state }: { state: State }) {
   );
 }
 
-export function TopBar({ onAlerts }: { onAlerts: () => void }) {
+export function TopBar({
+  onAlerts,
+  transportRef,
+  workspace = false,
+}: {
+  onAlerts: () => void;
+  transportRef?: Ref<HTMLButtonElement>;
+  workspace?: boolean;
+}) {
   const state = useConsole((s) => s.state);
   const theme = useConsole((s) => s.theme);
   const open = state?.alerts.filter((a) => !a.acked).length ?? 0;
   const c = state?.clock;
+  const stale = useConsole((s) => isStale(s, Date.now()));
   const coord = state && `${state.coordination_mode} · ${state.algorithm}`;
   return (
     <header className="topbar">
-      <span className="product">Disaster Response UAV Ops Console</span>
+      <h1 className="product">
+        <span className="product-mark">
+          <Icon name="route" />
+        </span>
+        <span className="product-name">
+          Disaster Response <small>UAV Ops Console</small>
+        </span>
+      </h1>
       {/* status never scrolls or shrinks: mode, clock, data age, open alerts */}
       <div className="status">
         {state && (
           <span className="mode-mark" data-mode={state.mode}>
             {MODE_LABEL[state.mode]}
+            {workspace && !c?.playing && c?.status === "paused" ? " · PAUSED" : ""}
           </span>
         )}
         {c && (
@@ -174,7 +191,10 @@ export function TopBar({ onAlerts }: { onAlerts: () => void }) {
         <div className="group" data-testid="controls">
           <button
             type="button"
-            className="btn btn-sm"
+            className="btn btn-sm transport"
+            ref={transportRef}
+            disabled={workspace && (stale || c?.status === "ended")}
+            data-playing={c?.playing}
             onClick={() => control({ action: c?.playing ? "pause" : "play" })}
           >
             <Icon name={c?.playing ? "pause" : "play"} />
@@ -188,13 +208,17 @@ export function TopBar({ onAlerts }: { onAlerts: () => void }) {
               min={0.1}
               max={200}
               step={0.5}
+              disabled={workspace && stale}
               defaultValue={c?.speed}
               key={c?.speed}
               aria-label="Simulation speed"
               onBlur={(e) => control({ action: "speed", speed: Number(e.target.value) })}
             />
           </label>
-          {(state.research || state.mode !== "fixture") && <ResearchControls state={state} />}
+          {!workspace && (state.research || state.mode !== "fixture") && (
+            <ResearchControls state={state} />
+          )}
+          {workspace && state.mode === "replay" && <ExportMp4 />}
         </div>
       )}
       <button

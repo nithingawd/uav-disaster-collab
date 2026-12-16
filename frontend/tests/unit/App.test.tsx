@@ -1,8 +1,14 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { State } from "../../src/api/client";
 import { App } from "../../src/App";
-import { getSnapshot, resetStore, setSnapshot, STALE_AFTER_MS } from "../../src/state/store";
+import {
+  connect,
+  getSnapshot,
+  resetStore,
+  setSnapshot,
+  STALE_AFTER_MS,
+} from "../../src/state/store";
 import nominal from "./fixtures/nominal.json";
 
 vi.mock("../../src/map/MapView", () => ({ MapView: () => <div data-testid="map" /> })); // no WebGL in jsdom
@@ -20,6 +26,46 @@ describe("App", () => {
   it("renders the console root", () => {
     render(<App autoConnect={false} />);
     expect(screen.getByTestId("console-root")).toBeInTheDocument();
+  });
+
+  it("opens only the current stream when a previous world request is still pending", async () => {
+    let resolveOlder!: (response: Response) => void;
+    const older = new Promise<Response>((resolve) => {
+      resolveOlder = resolve;
+    });
+    const world = { size_m: [2000, 2000], buildings: [] };
+    vi.stubGlobal("fetch", (req: Request) =>
+      req.url.includes("nominal") ? older : Promise.resolve(Response.json(world)),
+    );
+    const open = vi.fn(function () {
+      return { close() {} };
+    });
+    vi.stubGlobal("WebSocket", open);
+    const previous = connect("nominal");
+    await connect("uav_failure");
+    resolveOlder(Response.json({ ...world, size_m: [1000, 1000] }));
+    await previous;
+    expect(open).toHaveBeenCalledExactlyOnceWith(expect.stringContaining("fixture=uav_failure"));
+    expect(getSnapshot().world).toEqual(world);
+  });
+
+  it("starts the simulation from the briefing and hands focus to the transport control", async () => {
+    const clock = { ...base.clock, t: 0, playing: false, status: "paused" } as const;
+    load({ mode: "live", clock });
+    const request = vi.fn();
+    vi.stubGlobal("fetch", async (req: Request) => {
+      if (req.url.endsWith("/runs")) return Response.json([]);
+      request(await req.json());
+      return Response.json({ ...clock, playing: true, status: "live" });
+    });
+    render(<App autoConnect={false} />);
+    const run = screen.getByRole("button", { name: "Run simulation" });
+    await act(async () => fireEvent.click(run));
+    expect(request).toHaveBeenCalledWith({ action: "play" });
+    act(() => load({ mode: "live", clock: { ...clock, t: 2, playing: true, status: "live" } }));
+    expect(run).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Pause" })).toHaveFocus();
+    expect(screen.getByRole("heading", { name: "Flight activity" })).toBeVisible();
   });
 
   it("shows every UAV with SoC and reserve numbers", () => {

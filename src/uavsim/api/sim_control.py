@@ -8,6 +8,7 @@ for a seed, so the replay shows the same mission. Checkpoints taken every
 
 import copy
 import itertools
+import json
 import threading
 import time
 from collections import deque
@@ -15,6 +16,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+from uuid import uuid4
 
 from uavsim.api import schemas as sch
 from uavsim.core.config import Config, load_config
@@ -104,6 +106,10 @@ class AlertBook:
                 return
             self._active.add(key)
         if dedupe and key in self._open and not self.alerts[self._open[key]].acked:
+            current = self.alerts[self._open[key]]
+            self.alerts[current.id] = current.model_copy(
+                update={"occurrences": (current.occurrences or 1) + 1, "resolved": False}
+            )
             return
         aid = f"A{next(self._seq):05d}"
         msg = ALERT_TEXT[kind].format(**{"at": met(t), **info})
@@ -114,7 +120,11 @@ class AlertBook:
 
     def clear_condition(self, kind: str, subject: str) -> None:
         """Rearm the condition without dismissing an unacknowledged alert."""
-        self._active.discard((kind, subject))
+        key = (kind, subject)
+        if key in self._active:
+            self._active.discard(key)
+            current = self.alerts[self._open[key]]
+            current.resolved = True
 
     def ack(self, aid: str) -> sch.Alert:
         a = self.alerts.get(aid)
@@ -158,6 +168,19 @@ class SimSession:
         self.cfg = cfg
         self.mode: sch.Mode = mode
         self.run_id = run_id
+        self.session_id = uuid4().hex
+        self.active = True
+        self.direct_replay = False
+        self.revision: str | None = None
+        self.managed = False
+        self.stopped = False
+        self.replay_until: float | None = None
+        self.save_error: str | None = None
+        self.started_at = time.monotonic()
+        self.initial_plan_s: float | None = None
+        self.first_assignment_s: float | None = None
+        self.compute_s = 0.0
+        self.inputs: dict[float, list[dict[str, Any]]] = {}
         self.research = research
         self.lock = threading.RLock()
         self.playing = False
@@ -172,7 +195,19 @@ class SimSession:
         cfg_path = run_dir / "config.yaml"
         if not cfg_path.is_file():
             raise ControlError(f"{run_dir.name}: no config.yaml")
-        s = cls(load_config(cfg_path), mode="replay", run_id=run_dir.name, research=research)
+        cfg = load_config(cfg_path)
+        for name, filename in (("scenario", "scenario.yaml"), ("uav_specs_file", "uav_specs.yaml")):
+            if (local := run_dir / filename).is_file():
+                cfg = cfg.model_copy(update={name: local})
+        s = cls(cfg, mode="replay", run_id=run_dir.name, research=research)
+        if (summary_path := run_dir / "summary.json").is_file():
+            summary = json.loads(summary_path.read_text())
+            if summary.get("run", {}).get("partial"):
+                horizon = summary.get("timing", {}).get("sim_s")
+                if isinstance(horizon, int | float):
+                    s.replay_until = min(horizon, cfg.sim.duration_s)
+        if (inputs := run_dir / "inputs.json").is_file():
+            s.inputs = {float(t): actions for t, actions in json.loads(inputs.read_text()).items()}
         s.speed = REPLAY_SPEED
         return s
 
@@ -203,11 +238,11 @@ class SimSession:
 
     @property
     def duration_s(self) -> float:
-        return self.cfg.sim.duration_s
+        return self.cfg.sim.duration_s if self.replay_until is None else self.replay_until
 
     @property
     def ended(self) -> bool:
-        return self.t >= self.duration_s - 1e-9
+        return self.stopped or self.t >= self.duration_s - 1e-9
 
     def step(self) -> None:
         """One engine tick plus the console bookkeeping."""
@@ -225,8 +260,30 @@ class SimSession:
                     self.checkpoint_every_s *= 2
             owners = self.engine.owners()
             charges = self._charge_stops()
+            if self.mode == "replay":
+                for action in self.inputs.get(self.t, ()):
+                    if action["kind"] == "event":
+                        self.engine.events.push(
+                            Event(self.t, EventType(action["type"]), action["payload"])
+                        )
+                    elif action["kind"] == "ground":
+                        self.engine.ground(action["uav"])
+                    else:
+                        self.engine.release(action["uav"])
+            tick_start = time.perf_counter()
             self.engine.tick()
+            self.compute_s += time.perf_counter() - tick_start
+            if self.initial_plan_s is None and self.engine.rec.latencies_s:
+                self.initial_plan_s = self.engine.rec.latencies_s[0]
+            if self.first_assignment_s is None and any(
+                (record := self.engine.ledger.records.get(job_id)) is not None
+                and not record.implicit
+                for job_id in self.engine.owners()
+            ):
+                self.first_assignment_s = time.monotonic() - self.started_at
             self._after_tick(owners, charges)
+            if self.ended:
+                self.playing = False
 
     def advance_to(self, t: float) -> None:
         while self.t < min(t, self.duration_s) - 1e-9:
@@ -359,11 +416,14 @@ class SimSession:
     # --- operator actions (live mode) ------------------------------------------------
 
     def _live(self) -> None:
-        if self.mode != "live":
-            raise ControlError("operator actions are available in live mode only")
+        if self.mode != "live" or self.ended:
+            raise ControlError("operator actions require an active live mission")
 
     def _push(self, etype: EventType, payload: dict[str, Any]) -> None:
         self.engine.events.push(Event(self.t, etype, payload))
+        self.inputs.setdefault(self.t, []).append(
+            {"kind": "event", "type": str(etype), "payload": payload}
+        )
 
     def add_task(self, req: sch.TaskCreate) -> sch.ActionResult:
         """US-01: a new task at a map position, released now."""
@@ -385,6 +445,8 @@ class SimSession:
             if req.type == TaskType.DELIVERY:
                 spec["drop"] = [x, y]
                 spec["pickup"] = req.pickup or sorted(self.engine.world.stations)[0]
+                if spec["pickup"] not in self.engine.world.stations:
+                    raise ControlError(f"Unknown pickup station {spec['pickup']}")
                 spec["payload_kg"] = req.payload_kg
             elif req.type in (TaskType.SURVEY, TaskType.SAR):
                 r = req.area_m / 2
@@ -435,6 +497,7 @@ class SimSession:
                 raise KeyError(uid)
             if not self.engine.ground(uid):
                 raise ControlError(f"{uid} cannot be grounded (failed or already grounded)")
+            self.inputs.setdefault(self.t, []).append({"kind": "ground", "uav": uid})
             aid = f"G{next(self._ids)}"
             due = time.time() + UNDO_WINDOW_S
             self._pending[aid] = _Pending(aid, "ground", uid, due, lambda: None)
@@ -446,6 +509,7 @@ class SimSession:
             if uid not in self.engine.agents:
                 raise KeyError(uid)
             self.engine.release(uid)
+            self.inputs.setdefault(self.t, []).append({"kind": "release", "uav": uid})
             return sch.ActionResult(
                 id=f"R{next(self._ids)}", action="release", subject=uid, undo_until_wall_s=None
             )
@@ -459,6 +523,7 @@ class SimSession:
                 self._cancel_pending.discard(p.subject)
             elif p.action == "ground":
                 self.engine.release(p.subject)
+                self.inputs.setdefault(self.t, []).append({"kind": "release", "uav": p.subject})
             return sch.ActionResult(
                 id=aid, action=f"undo_{p.action}", subject=p.subject, undo_until_wall_s=None
             )
@@ -488,10 +553,21 @@ class SimSession:
         if name not in available_allocators():
             raise ControlError(f"unknown algorithm {name!r}; known: {available_allocators()}")
         with self.lock:
-            self.cfg = self.cfg.model_copy(
+            cfg = self.cfg.model_copy(
                 update={"allocation": self.cfg.allocation.model_copy(update={"algorithm": name})}
             )
-            self._reset(build_engine(self.cfg))
+            engine = build_engine(cfg)
+            self.cfg = cfg
+            self.session_id = uuid4().hex
+            self.run_id = None
+            self.stopped = False
+            self.active = True
+            self.save_error = None
+            self.inputs.clear()
+            self.initial_plan_s = self.first_assignment_s = None
+            self.compute_s = 0.0
+            self.started_at = time.monotonic()
+            self._reset(engine)
 
     # --- reads -----------------------------------------------------------------------
 
@@ -534,9 +610,15 @@ class SimSession:
 class SimThread:
     """Advances a session at ``speed`` times real time while playing."""
 
-    def __init__(self, get_session: Callable[[], SimSession], period_s: float = 0.05) -> None:
+    def __init__(
+        self,
+        get_session: Callable[[], SimSession],
+        period_s: float = 0.05,
+        on_end: Callable[[SimSession], None] | None = None,
+    ) -> None:
         self._get = get_session
         self._period = period_s
+        self._on_end = on_end
         self._stop = threading.Event()
         self._thread = threading.Thread(target=self._loop, name="uavsim-sim", daemon=True)
 
@@ -550,10 +632,13 @@ class SimThread:
     def _loop(self) -> None:
         last = time.monotonic()
         debt = 0.0
+        previous: SimSession | None = None
         while not self._stop.is_set():
             s = self._get()
             now = time.monotonic()
             elapsed, last = now - last, now
+            if s is not previous:
+                debt, elapsed, previous = 0.0, 0.0, s
             if s.playing and not s.ended:
                 debt = min(debt + elapsed * s.speed, 30.0)
                 deadline = now + 0.25
@@ -562,5 +647,8 @@ class SimThread:
                     debt -= s.engine.dt
             else:
                 debt = 0.0
-                s.flush_actions()
+                if not s.ended:
+                    s.flush_actions()
+            if self._on_end and s.managed and s.ended and not (s.run_id or s.save_error):
+                self._on_end(s)
             self._stop.wait(self._period)

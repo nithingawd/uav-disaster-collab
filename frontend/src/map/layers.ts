@@ -1,6 +1,4 @@
-// Map layers in the Orienteering Course ink language (docs/design/shape/console.md §3).
-// Terrain and hazards are a fixed ink language beneath; the selected UAV's plan rides above
-// as the course in the one reserved purple. All inks and sizes come from design tokens.
+// The survey grid and terrain sit below hazards, flown tracks and the selected course.
 import type { Layer } from "@deck.gl/core";
 import {
   CollisionFilterExtension,
@@ -36,6 +34,11 @@ function once<T>(src: object, key: string, make: () => T): T {
 }
 const openTasks = (tasks: Task[]) =>
   once(tasks, "open", () => tasks.filter((t) => OPEN.has(t.status)));
+
+export function gridSpacing([width, height]: WorldStatic["size_m"]): number {
+  const base = MAP_GEO["grid-m"];
+  return base * Math.max(1, Math.ceil(Math.max(width, height) / (base * 20)));
+}
 
 /** Margin over the reserve is negative: the UAV is below its reserve. */
 export function belowReserve(u: Uav): boolean {
@@ -117,6 +120,50 @@ export function buildLayers(input: LayerInput): Layer[] {
   const out: Layer[] = [];
 
   if (world) {
+    const [width, height] = world.size_m;
+    const frame = once(world, "survey-frame", () => [
+      [
+        [0, 0],
+        [width, 0],
+        [width, height],
+        [0, height],
+      ] as XY[],
+    ]);
+    const grid = once(world, "survey-grid", () => {
+      const step = gridSpacing(world.size_m);
+      const lines: XY[][] = [];
+      for (let x = step; x < width; x += step)
+        lines.push([
+          [x, 0],
+          [x, height],
+        ]);
+      for (let y = step; y < height; y += step)
+        lines.push([
+          [0, y],
+          [width, y],
+        ]);
+      return lines;
+    });
+    out.push(
+      new PolygonLayer({
+        id: "survey-frame",
+        data: frame,
+        getPolygon: (d) => d,
+        getFillColor: c("map-ground"),
+        getLineColor: c("map-grid"),
+        ...area,
+        updateTriggers: { getFillColor: theme, getLineColor: theme },
+      }),
+      new PathLayer({
+        id: "survey-grid",
+        data: grid,
+        getPath: (d) => d,
+        getColor: c("map-grid", 0.62),
+        widthUnits: "pixels",
+        getWidth: MAP["edge-px"],
+        updateTriggers: { getColor: theme },
+      }),
+    );
     const intact = once(world, "intact", () => world.buildings.filter((b) => !b.collapsed));
     const collapsed = once(world, "collapsed", () => world.buildings.filter((b) => b.collapsed));
     if (on.buildings)
@@ -128,7 +175,7 @@ export function buildLayers(input: LayerInput): Layer[] {
           getFillColor: c("building"),
           getLineColor: c("building-edge"),
           ...area,
-          stroked: false, // buildings recede: nominal terrain is the quietest ink
+          stroked: false,
           updateTriggers: { getFillColor: theme, getLineColor: theme },
         }),
       );
@@ -226,7 +273,13 @@ export function buildLayers(input: LayerInput): Layer[] {
     );
   }
 
-  const selUav = sel?.kind === "uav" ? state.uavs.find((u) => u.id === sel.id) : undefined;
+  const selectedAircraft =
+    sel?.kind === "uav"
+      ? sel.id
+      : sel?.kind === "task"
+        ? state.tasks.find((t) => t.id === sel.id)?.assigned_uav
+        : null;
+  const selUav = state.uavs.find((u) => u.id === selectedAircraft);
   // flown tracks: solid; other plans: thin dashed (planned vs flown by line form)
   if (on.tracks)
     out.push(
@@ -234,10 +287,10 @@ export function buildLayers(input: LayerInput): Layer[] {
         id: "tracks",
         data: state.uavs.filter((u) => u.track.length > 1),
         getPath: (u) => u.track.map(xy),
-        getColor: (u) => c("track", selUav && u.id !== selUav.id ? 0.35 : 0.9),
+        getColor: (u) => c("track", selUav && u.id !== selUav.id ? 0.26 : 0.95),
         widthUnits: "pixels",
-        getWidth: MAP["track-px"],
-        updateTriggers: { getColor: [theme, selUav?.id] },
+        getWidth: (u) => (u.id === selUav?.id ? MAP["course-px"] : MAP["track-px"]),
+        updateTriggers: { getColor: [theme, selUav?.id], getWidth: [selUav?.id, wall] },
       }),
     );
   if (on.routes)

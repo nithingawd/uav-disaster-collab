@@ -17,7 +17,7 @@ import {
 } from "../state/store";
 import { useNow } from "../views/useNow";
 import { notifyRendered } from "../replay/export";
-import { buildLayers, pickedSelection } from "./layers";
+import { buildLayers, gridSpacing, pickedSelection } from "./layers";
 import { useWall } from "../views/useWall";
 
 const VIEW = new OrthographicView({ id: "map", flipY: false });
@@ -37,7 +37,7 @@ const LAYER_LABEL: Record<(typeof LAYERS)[number], string> = {
   uavs: "UAVs",
 };
 
-function LayersMenu({ legend }: { legend: boolean }) {
+function LayersMenu() {
   const [open, setOpen] = useState(false);
   const on = useConsole((s) => s.layers);
   return (
@@ -55,8 +55,7 @@ function LayersMenu({ legend }: { legend: boolean }) {
               {LAYER_LABEL[l]}
             </label>
           ))}
-          {/* tablet: the legend lives here, so it never covers the map */}
-          {legend && <Legend />}
+          <Legend />
         </fieldset>
       )}
     </div>
@@ -137,94 +136,125 @@ export function MapView() {
     [state, world, on, sel, theme, plan, stale, wall],
   );
   const [sx, sy] = world?.size_m ?? [10000, 10000];
-  // On the wall the world fills the map area (the map is the dominant element there).
   const [fit, setFit] = useState(0);
-  // +/- buttons (brief §6): a new initial view at the current centre, one zoom step away
-  const [zoomed, setZoomed] = useState<{ target: [number, number, number]; zoom: number }>();
-  const initialViewState = zoomed ?? {
-    target: [sx / 2, sy / 2, 0] as [number, number, number],
-    zoom: Math.log2((wall && fit ? fit : MAP_GEO["fit-px"]) / Math.max(sx, sy)),
-  };
+  const session = state?.session_id ?? state?.run_id;
+  // Keep the camera while the surrounding workspace hides or resizes the map.
+  const [camera, setCamera] = useState<{
+    target: [number, number, number];
+    zoom: number;
+    session: typeof session;
+  }>();
+  const viewState =
+    camera && camera.session === session
+      ? camera
+      : {
+          target: [sx / 2, sy / 2, 0] as [number, number, number],
+          zoom: Math.log2((fit || MAP_GEO["fit-px"]) / Math.max(sx, sy)),
+        };
   const zoomBy = (dz: number) => {
     const vp = deck.current?.deck?.getViewports()[0];
     if (!vp) return;
     const [x, y] = vp.unproject([vp.width / 2, vp.height / 2]);
-    setZoomed({ target: [x!, y!, 0], zoom: vp.zoom + dz });
+    setCamera({ target: [x!, y!, 0], zoom: vp.zoom + dz, session });
   };
   return (
-    <section
-      className="map-area"
-      data-testid="map"
-      aria-label="Map"
-      data-armed={armed}
-      ref={(el) => {
-        const f = el ? MAP_GEO["wall-fit-share"] * Math.min(el.clientWidth, el.clientHeight) : 0;
-        if (wall && Math.abs(f - fit) > 8) setFit(f);
-      }}
-    >
-      <div className="map-tools">
-        <button
-          type="button"
-          className="btn"
-          aria-pressed={armed}
-          onClick={() => armAddTask(!armed)}
-          title="Add a task at a map position"
-        >
-          <Icon name="plus" />
-          {armed ? `${tablet ? "Tap" : "Click"} the map to place the task` : "Add task"}
-        </button>
-        <LayersMenu legend={tablet} />
-      </div>
-      <div className="map-zoom" role="group" aria-label="Zoom">
-        <button
-          type="button"
-          className="btn"
-          aria-label="Zoom in"
-          onClick={() => zoomBy(MAP_GEO["zoom-step"])}
-        >
-          <Icon name="plus" />
-        </button>
-        <button
-          type="button"
-          className="btn"
-          aria-label="Zoom out"
-          onClick={() => zoomBy(-MAP_GEO["zoom-step"])}
-        >
-          <Icon name="minus" />
-        </button>
-      </div>
-      <StaleBanner />
-      {/* Add-task placement uses the DOM click, not deck.gl's tap recogniser: on touch
+    <section className="map-area" data-testid="map" aria-label="Map" data-armed={armed}>
+      <header className="map-header">
+        <div className="map-caption">
+          <h2>Operations map</h2>
+          {world && (
+            <span className="map-grid-label">{gridSpacing(world.size_m) / 1000} km grid</span>
+          )}
+        </div>
+        <div className="map-tools">
+          <button
+            type="button"
+            className="btn"
+            aria-pressed={armed}
+            disabled={!!state && (state.mode === "replay" || state.clock.status === "ended")}
+            onClick={() => armAddTask(!armed)}
+            title="Add a task at a map position"
+          >
+            <Icon name="plus" />
+            {armed ? `${tablet ? "Tap" : "Click"} the map to place the task` : "Add task"}
+          </button>
+          <LayersMenu />
+        </div>
+      </header>
+      <div className="map-field">
+        <div className="map-north" aria-label="North is up">
+          <Icon name="sort-up" />
+          <span>N</span>
+        </div>
+        <div className="map-zoom" role="group" aria-label="Zoom">
+          <button
+            type="button"
+            className="btn"
+            aria-label="Zoom in"
+            onClick={() => zoomBy(MAP_GEO["zoom-step"])}
+          >
+            <Icon name="plus" />
+          </button>
+          <button
+            type="button"
+            className="btn"
+            aria-label="Zoom out"
+            onClick={() => zoomBy(-MAP_GEO["zoom-step"])}
+          >
+            <Icon name="minus" />
+          </button>
+          <button type="button" className="btn map-reset" onClick={() => setCamera(undefined)}>
+            Reset view
+          </button>
+        </div>
+        <StaleBanner />
+        {/* Add-task placement uses the DOM click, not deck.gl's tap recogniser: on touch
           screens the recogniser drops the first tap on the canvas, the DOM click does not. */}
-      <div
-        className="map-canvas"
-        role="application"
-        aria-label="Map canvas"
-        onPointerDown={(e) => (down.current = [e.clientX, e.clientY])}
-        onClick={(e) => {
-          const [dx, dy] = down.current;
-          if (!armed || Math.hypot(e.clientX - dx, e.clientY - dy) > 6) return; // a pan
-          const r = e.currentTarget.getBoundingClientRect();
-          const p = deck.current?.deck
-            ?.getViewports()[0]
-            ?.unproject([e.clientX - r.left, e.clientY - r.top]);
-          if (p) placeTask(p[0]!, p[1]!);
-        }}
-      >
-        <DeckGL
-          ref={deck}
-          views={VIEW}
-          initialViewState={initialViewState}
-          controller
-          layers={layers}
-          onAfterRender={notifyRendered}
-          getCursor={({ isHovering }) => (armed ? "crosshair" : isHovering ? "pointer" : "grab")}
-          onClick={(info) => {
-            if (!armed && info.layer) select(pickedSelection(info.layer.id, info.object));
+        <div
+          className="map-canvas"
+          role="application"
+          aria-label="Map canvas"
+          onPointerDown={(e) => (down.current = [e.clientX, e.clientY])}
+          onClick={(e) => {
+            const [dx, dy] = down.current;
+            if (!armed || Math.hypot(e.clientX - dx, e.clientY - dy) > 6) return; // a pan
+            const r = e.currentTarget.getBoundingClientRect();
+            const p = deck.current?.deck
+              ?.getViewports()[0]
+              ?.unproject([e.clientX - r.left, e.clientY - r.top]);
+            if (p) placeTask(p[0]!, p[1]!);
           }}
-        />
+        >
+          <DeckGL
+            ref={deck}
+            views={VIEW}
+            viewState={viewState}
+            onViewStateChange={({ viewState }) => {
+              if (
+                "target" in viewState &&
+                Array.isArray(viewState.target) &&
+                typeof viewState.zoom === "number"
+              ) {
+                const [x, y, z = 0] = viewState.target;
+                if (x !== undefined && y !== undefined)
+                  setCamera({ target: [x, y, z], zoom: viewState.zoom, session });
+              }
+            }}
+            controller
+            layers={layers}
+            onResize={({ width, height }) => {
+              if (width && height)
+                setFit(Math.min(width, height) * MAP_GEO[wall ? "wall-fit-share" : "fit-share"]);
+            }}
+            onAfterRender={notifyRendered}
+            getCursor={({ isHovering }) => (armed ? "crosshair" : isHovering ? "pointer" : "grab")}
+            onClick={(info) => {
+              if (!armed && info.layer) select(pickedSelection(info.layer.id, info.object));
+            }}
+          />
+        </div>
+        {!tablet && <Legend />}
       </div>
-      {!tablet && <Legend />}
     </section>
   );
 }

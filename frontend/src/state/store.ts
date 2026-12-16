@@ -83,7 +83,7 @@ const initial: ConsoleSnapshot = {
   draftPos: ["", ""],
   pending: [],
   error: null,
-  theme: "dark",
+  theme: "light",
   device: "laptop",
   tab: "fleet",
   plan: null,
@@ -92,6 +92,21 @@ const initial: ConsoleSnapshot = {
 };
 
 let snap: ConsoleSnapshot = initial;
+
+api.use({
+  onRequest({ request, schemaPath }) {
+    if (
+      request.method !== "GET" &&
+      snap.state?.session_id &&
+      (/^\/(tasks|uavs|alerts|actions|sim)\b/.test(schemaPath) ||
+        schemaPath === "/workspace/stop" ||
+        schemaPath === "/workspace/save-run")
+    ) {
+      request.headers.set("X-UAV-Session", snap.state.session_id);
+    }
+    return request;
+  },
+});
 const listeners = new Set<() => void>();
 
 export function getSnapshot(): ConsoleSnapshot {
@@ -191,9 +206,9 @@ export function initialTheme(): ThemeName {
     const t = localStorage.getItem("uavsim.theme");
     if (t === "dark" || t === "light") return t;
   } catch {
-    // fall through to the OS preference
+    // storage unavailable; use the default theme
   }
-  return "dark"; // dark first: night operations (shape brief); the operator can switch
+  return "light";
 }
 
 export function setTab(tab: Tab): void {
@@ -203,8 +218,8 @@ export function setTab(tab: Tab): void {
 /** Fetch the current plan (course card). Fixtures have no session plan. */
 export async function refreshPlan(): Promise<void> {
   if (snap.fixture) return;
-  const { data } = await api.GET("/plan");
-  if (data) setSnapshot({ plan: data });
+  const { data } = await api.GET("/plan").catch(() => ({ data: undefined }));
+  if (data && data.session_id === snap.state?.session_id) setSnapshot({ plan: data });
 }
 
 export function armAddTask(on: boolean): void {
@@ -222,21 +237,35 @@ let ws: WebSocket | null = null;
 let retry = 0;
 let timer: ReturnType<typeof setTimeout> | null = null;
 let wanted = false;
+let connectionAttempt = 0;
 
 export function handleMessage(d: Delta, nowMs: number): boolean {
   const next = applyDelta(snap.state, snap.seq, d);
   if (next === null) return false;
-  // A run was loaded (replay): its world can differ from the live one.
-  if (snap.state && next.run_id !== snap.state.run_id) void refreshWorld();
-  if (next.mode === "replay" && next.run_id && snap.runEvents?.runId !== next.run_id)
-    void loadRunEvents(next.run_id);
+  const switched = !!next.session_id && next.session_id !== snap.state?.session_id;
   const arrived = snap.submitted.filter((id) => !next.tasks.some((t) => t.id === id));
   setSnapshot({
     state: next,
     seq: d.seq,
     lastMsgMs: nowMs,
     ...(arrived.length !== snap.submitted.length ? { submitted: arrived } : {}),
+    ...(switched
+      ? {
+          world: null,
+          plan: null,
+          selection: null,
+          runEvents: null,
+          pending: [],
+          submitted: [],
+          addTaskArmed: false,
+          draftPos: ["", ""] as [string, string],
+          error: null,
+        }
+      : {}),
   });
+  if (switched || (!snap.world && d.kind === "full")) void refreshWorld();
+  if (next.mode === "replay" && next.run_id && snap.runEvents?.runId !== next.run_id)
+    void loadRunEvents(next.run_id);
   return true;
 }
 
@@ -245,10 +274,13 @@ let loadingRun: string | null = null;
 async function loadRunEvents(runId: string): Promise<void> {
   if (loadingRun === runId) return;
   loadingRun = runId;
-  const { data } = await api.GET("/runs/{run_id}", { params: { path: { run_id: runId } } });
+  const { data } = await api
+    .GET("/runs/{run_id}", { params: { path: { run_id: runId } } })
+    .catch(() => ({ data: undefined }));
   if (loadingRun !== runId) return;
   loadingRun = null;
-  if (data) setSnapshot({ runEvents: { runId, events: data.events } });
+  if (data && snap.state?.run_id === runId)
+    setSnapshot({ runEvents: { runId, events: data.events } });
 }
 
 /** Events for the time strip and event log: the whole run in replay, else the stream tail. */
@@ -261,16 +293,35 @@ export function missionEvents(s: ConsoleSnapshot): LogEvent[] {
 }
 
 async function refreshWorld(): Promise<void> {
-  const w = await api.GET("/world", { params: { query: { fixture: snap.fixture } } });
-  if (w.data) setSnapshot({ world: w.data as WorldStatic });
+  const attempt = connectionAttempt;
+  const session = snap.state?.session_id;
+  try {
+    const w = await api.GET("/world", {
+      params: { query: { fixture: snap.fixture, session_id: session ?? undefined } },
+    });
+    if (w.data && attempt === connectionAttempt && session === snap.state?.session_id)
+      setSnapshot({ world: w.data as WorldStatic });
+  } catch {
+    // The stream reconnects when the API is back and asks for the world again.
+  }
 }
 
 export async function connect(fixture: string | null): Promise<void> {
   disconnect();
+  const attempt = connectionAttempt;
   wanted = true;
-  setSnapshot({ fixture, conn: "connecting", error: null });
-  await refreshWorld();
-  open();
+  setSnapshot({
+    fixture,
+    conn: "connecting",
+    error: null,
+    ...(fixture !== snap.fixture ? { world: null } : {}),
+  });
+  // Geometry can arrive after the first fleet and alert snapshot.
+  const preview = fixture ? refreshWorld() : Promise.resolve();
+  queueMicrotask(() => {
+    if (attempt === connectionAttempt) open();
+  });
+  await preview;
 }
 
 function open(): void {
@@ -278,12 +329,13 @@ function open(): void {
   const sock = new WebSocket(streamUrl(snap.fixture));
   ws = sock;
   sock.onopen = () => {
+    if (ws !== sock) return;
     retry = 0;
     setSnapshot({ conn: "open", seq: 0 });
   };
   sock.onmessage = (ev: MessageEvent<string>) => {
     // A gap in the sequence: reconnect, the server starts again with a full state.
-    if (!handleMessage(JSON.parse(ev.data) as Delta, Date.now())) sock.close();
+    if (ws === sock && !handleMessage(JSON.parse(ev.data) as Delta, Date.now())) sock.close();
   };
   sock.onclose = () => {
     if (ws !== sock) return;
@@ -294,6 +346,7 @@ function open(): void {
 }
 
 export function disconnect(): void {
+  connectionAttempt++;
   wanted = false;
   if (timer) clearTimeout(timer);
   timer = null;
@@ -308,7 +361,9 @@ export function disconnect(): void {
 export async function act(
   call: Promise<{ data?: ActionResult; error?: unknown }>,
 ): Promise<ActionResult | null> {
-  const { data, error } = await call;
+  const session = snap.state?.session_id;
+  const { data, error } = await call.catch(() => ({ data: undefined, error: undefined }));
+  if (session !== snap.state?.session_id) return null;
   if (!data) {
     setSnapshot({ error: errorText(error) });
     return null;

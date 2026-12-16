@@ -23,3 +23,16 @@ uv run mypy src/uavsim && npm --prefix frontend run typecheck
 uv run uavsim --version
 npm --prefix frontend run build
 ```
+
+## Local console demo
+
+Start the API and frontend together with `uv run uavsim dashboard --research --open`.
+Home opens without starting a mission. Use Scenario Builder to launch a live mission,
+History to reopen results and Research to inspect the saved studies. Use the plain
+`dashboard` command for an operator session.
+
+On Linux, run `uv run uavsim desktop-shortcut` once from this checkout to create
+`UAV Ops Console.desktop`. Open that shortcut from your file manager after setting up
+the project dependencies. It starts the local research service and opens the browser.
+
+[Replay and MP4 export](docs/replay.md) · [Console redesign](docs/design/shape/console-redesign.md)

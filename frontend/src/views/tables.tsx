@@ -63,7 +63,7 @@ export function FleetView({ uavs }: { uavs: Uav[] }) {
     : uavs;
   return (
     <section aria-label="Fleet" data-testid="fleet-view">
-      <table className="grid">
+      <table className="grid fleet-grid">
         <thead>
           <tr>
             <th>

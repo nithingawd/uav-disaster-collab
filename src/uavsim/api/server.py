@@ -13,13 +13,34 @@ from pathlib import Path
 from time import monotonic
 from typing import Annotated, Any, TypeVar
 
-from fastapi import FastAPI, HTTPException, Query, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from pydantic import ValidationError
 
 from uavsim.api import schemas as sch
 from uavsim.api.fixtures import FIXTURES, fixture_world, served_fixture
 from uavsim.api.sim_control import ControlError, SimSession, SimThread
-from uavsim.api.stream import Differ, build_state, plan_of, world_static
+from uavsim.api.stream import Differ, build_state, plan_of, world_geometry, world_static
+from uavsim.api.workspace import (
+    STUDIES,
+    Capabilities,
+    Comparison,
+    ComparisonInput,
+    Draft,
+    Generate,
+    Launch,
+    Preview,
+    Replay,
+    Workspace,
+    owned,
+    run_config,
+    run_detail,
+    run_info,
+    study_data,
+)
+from uavsim.core.errors import UavsimError
+from uavsim.world.world import World
 
 
 class Hub:
@@ -33,22 +54,6 @@ class Hub:
         return self.session
 
 
-def _run_info(d: Path) -> sch.RunInfo | None:
-    p = d / "summary.json"
-    if not p.is_file():
-        return None
-    s = json.loads(p.read_text())
-    run = s.get("run", {})
-    return sch.RunInfo(
-        id=d.name,
-        scenario=str(run.get("scenario", "")),
-        algorithm=str(run.get("algorithm", "")),
-        seed=int(run.get("seed", 0)),
-        duration_s=float(run.get("duration_s", 0.0)),
-        kpis={k: v for k, v in s.get("kpis", {}).items()},
-    )
-
-
 T = TypeVar("T")
 
 
@@ -59,6 +64,10 @@ def _guard(fn: Callable[[], T]) -> T:
         raise HTTPException(404, f"not found: {exc.args[0]}") from exc
     except ControlError as exc:
         raise HTTPException(409, str(exc)) from exc
+    except (UavsimError, ValidationError, ValueError) as exc:
+        raise HTTPException(422, str(exc)) from exc
+    except OSError as exc:
+        raise HTTPException(409, "A required local file could not be read or written") from exc
 
 
 def create_app(
@@ -68,7 +77,8 @@ def create_app(
     start_thread: bool = True,
 ) -> FastAPI:
     hub = Hub(session, runs_dir)
-    thread = SimThread(hub.get)
+    workspace = Workspace(runs_dir, session)
+    thread = SimThread(hub.get, on_end=workspace.autosave)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
@@ -77,6 +87,7 @@ def create_app(
         yield
         if start_thread:
             thread.stop()
+        workspace.close()
 
     app = FastAPI(title="uavsim ops console API", version="1.0.0", lifespan=lifespan)
     app.add_middleware(
@@ -87,6 +98,13 @@ def create_app(
     )
     app.state.hub = hub
 
+    def session_for(request: Request) -> SimSession:
+        current = hub.get()
+        identity = request.headers.get("X-UAV-Session")
+        if identity and identity != current.session_id:
+            raise HTTPException(409, "The mission changed. Retry in the current mission.")
+        return current
+
     @app.get("/state", response_model=sch.State)
     def get_state(fixture_name: Annotated[str | None, Query(alias="fixture")] = None) -> sch.State:
         if fixture_name is not None:
@@ -96,10 +114,15 @@ def create_app(
     @app.get("/world", response_model=sch.WorldStatic)
     def get_world(
         fixture_name: Annotated[str | None, Query(alias="fixture")] = None,
+        session_id: str | None = None,
     ) -> sch.WorldStatic:
         if fixture_name is not None:
             return fixture_world()
-        return world_static(hub.get())
+        current = hub.get()
+        with current.lock:
+            if session_id is not None and current.session_id != session_id:
+                raise HTTPException(409, "Session changed")
+            return world_static(current)
 
     @app.get("/fixtures", response_model=list[str])
     def list_fixtures() -> list[str]:
@@ -113,55 +136,256 @@ def create_app(
     def list_runs() -> list[sch.RunInfo]:
         if not hub.runs_dir.is_dir():
             return []
-        infos = [_run_info(d) for d in sorted(hub.runs_dir.iterdir(), reverse=True) if d.is_dir()]
-        return [i for i in infos if i is not None]
+        runs = [
+            run_info(d)
+            for d in hub.runs_dir.iterdir()
+            if d.is_dir()
+            and not d.is_symlink()
+            and not d.name.startswith(".")
+            and ((d / "config.yaml").exists() or (d / "summary.json").exists())
+        ]
+        return sorted(
+            runs,
+            key=lambda run: (run.created_utc is not None, run.created_utc or run.id),
+            reverse=True,
+        )
+
+    def archive(run_id: str) -> Path:
+        d = owned(workspace.runs, run_id)
+        if not d.is_dir():
+            raise KeyError(run_id)
+        return d
 
     @app.get("/runs/{run_id}", response_model=sch.RunDetail)
     def get_run(run_id: str) -> sch.RunDetail:
-        d = hub.runs_dir / run_id
-        info = _run_info(d) if d.is_dir() and d.parent == hub.runs_dir else None
-        if info is None:
-            raise HTTPException(404, f"run {run_id} not found")
-        events: list[sch.LogEvent] = []
-        ev = d / "events.jsonl"
-        if ev.is_file():
-            for line in ev.read_text().splitlines():
-                e = json.loads(line)
-                t, kind = float(e.pop("t", 0.0)), str(e.pop("type", ""))
-                if kind.startswith("EVENT_") or kind in ("REPLAN", "PLAN_INVALID"):
-                    events.append(sch.LogEvent(t=t, type=kind, data=e))
-        return sch.RunDetail(**info.model_dump(), events=events)
+        return _guard(lambda: run_detail(archive(run_id)))
+
+    @app.get("/runs/{run_id}/world", response_model=sch.WorldStatic)
+    def get_run_world(run_id: str) -> sch.WorldStatic:
+        return _guard(lambda: world_geometry(World.from_config(run_config(archive(run_id)))))
+
+    @app.get("/runs/{run_id}/jobs/{job_id}/route", response_model=list[sch.Point])
+    def get_job_route(run_id: str, job_id: str) -> list[sch.Point]:
+        def read_route() -> list[sch.Point]:
+            plan = archive(run_id) / "plans.jsonl"
+            if not plan.is_file():
+                return []
+            route: list[sch.Point] = []
+            with plan.open() as rows:
+                for line in rows:
+                    record = json.loads(line)
+                    steps = record.get("steps", [])
+                    for i, step in enumerate(steps):
+                        if step.get("target_id") == job_id:
+                            relevant = steps[max(0, i - 1) : i + 1]
+                            points = [
+                                sch.Point(x=x, y=y, z=z)
+                                for leg in relevant
+                                for x, y, z in leg.get("waypoints", [])
+                            ]
+                            if points:
+                                route = points
+            return route
+
+        return _guard(read_route)
+
+    @app.get("/runs/{run_id}/download")
+    def download_run(run_id: str) -> FileResponse:
+        file = _guard(lambda: archive(run_id)) / "summary.json"
+        if not file.is_file():
+            raise HTTPException(404, "Run summary unavailable")
+        return FileResponse(file, filename=f"{run_id}.json", media_type="application/json")
+
+    @app.get("/workspace", response_model=Capabilities)
+    def capabilities() -> Capabilities:
+        return _guard(workspace.capabilities)
+
+    @app.get("/workspace/templates/{key}", response_model=Preview)
+    def template(key: str) -> Preview:
+        return _guard(lambda: workspace.template(key))
+
+    @app.post("/workspace/preview", response_model=Preview)
+    def preview(draft: Draft) -> Preview:
+        return _guard(lambda: workspace.preview(draft))
+
+    @app.post("/workspace/generate", response_model=Preview)
+    def generate(request: Generate) -> Preview:
+        return _guard(lambda: workspace.generate(request))
+
+    @app.get("/workspace/scenarios", response_model=dict[str, str])
+    def saved_scenarios() -> dict[str, str]:
+        root = workspace.root / "scenarios"
+        if not root.is_dir():
+            return {}
+        return {
+            p.name: json.loads((p / "draft.json").read_text())["name"]
+            for p in sorted(root.iterdir(), key=lambda p: p.stat().st_mtime, reverse=True)
+            if not p.is_symlink() and (p / "draft.json").is_file()
+        }
+
+    @app.post("/workspace/scenarios", response_model=str, status_code=201)
+    def save_scenario(draft: Draft) -> str:
+        return _guard(lambda: workspace.revision(draft))
+
+    @app.get("/workspace/scenarios/{key}", response_model=Preview)
+    def get_scenario(key: str) -> Preview:
+        return _guard(lambda: workspace.archived_preview(key))
+
+    def replace_session(
+        current: SimSession, candidate: SimSession, request: Replay | Launch
+    ) -> sch.State:
+        snapshot = build_state(candidate)
+        with workspace.lock, current.lock:
+            if hub.get() is not current or (
+                request.current and request.current != current.session_id
+            ):
+                raise ControlError("The active session changed. Review it before replacing it.")
+            unsaved = current.active and current.mode == "live" and not current.run_id
+            if unsaved and request.replace is None:
+                raise ControlError("Choose how to handle the unsaved mission")
+            if unsaved and request.replace == "save":
+                workspace.save(current, finalize=False)
+            current.playing = False
+            hub.session = candidate
+            return snapshot
+
+    @app.post("/workspace/launch", response_model=sch.State)
+    def launch(request: Launch) -> sch.State:
+        current = hub.get()
+
+        def start() -> sch.State:
+            started = monotonic()
+            path = owned(workspace.root / "scenarios", request.revision)
+            if not path.is_dir():
+                raise KeyError(request.revision)
+            cfg = run_config(path)
+            if (
+                not current.research
+                and cfg.allocation.algorithm != workspace.base.allocation.algorithm
+            ):
+                raise ControlError("Planner selection requires an authorized research session")
+            candidate = SimSession(cfg, research=current.research)
+            candidate.started_at = started
+            candidate.revision = request.revision
+            candidate.managed = True
+            candidate.playing = True
+            return replace_session(current, candidate, request)
+
+        return _guard(start)
+
+    @app.post("/workspace/replay/{run_id}", response_model=sch.State)
+    def replay(run_id: str, request: Replay) -> sch.State:
+        current = hub.get()
+        return _guard(
+            lambda: replace_session(
+                current, SimSession.from_run(archive(run_id), research=current.research), request
+            )
+        )
+
+    @app.post("/workspace/stop", response_model=sch.State)
+    def stop(request: Request) -> sch.State:
+        current = session_for(request)
+        if not current.active or current.mode != "live":
+            raise HTTPException(409, "There is no live mission to stop")
+        with current.lock:
+            current.playing = False
+            current.stopped = True
+            workspace.autosave(current)
+            return build_state(current)
+
+    @app.post("/workspace/save-run", response_model=str)
+    def retry_save(request: Request) -> str:
+        current = session_for(request)
+        if current.mode != "live" or not current.ended:
+            raise HTTPException(409, "Finish or stop the mission before saving it")
+        return _guard(lambda: workspace.save(current))
+
+    @app.get("/workspace/comparisons", response_model=list[Comparison])
+    def comparisons() -> list[Comparison]:
+        return _guard(workspace.comparisons)
+
+    @app.post("/workspace/comparisons", response_model=Comparison, status_code=202)
+    def compare(request: ComparisonInput) -> Comparison:
+        return _guard(lambda: workspace.start_comparison(request))
+
+    @app.get("/workspace/comparisons/{key}", response_model=Comparison)
+    def comparison(key: str) -> Comparison:
+        return _guard(lambda: workspace.comparison(key))
+
+    @app.post("/workspace/comparisons/{key}/cancel/{planner}", response_model=Comparison)
+    def cancel_comparison(key: str, planner: str) -> Comparison:
+        return _guard(lambda: workspace.manage_row(key, planner))
+
+    @app.post("/workspace/comparisons/{key}/retry/{planner}", response_model=Comparison)
+    def retry_comparison(key: str, planner: str) -> Comparison:
+        return _guard(lambda: workspace.manage_row(key, planner, retry=True))
+
+    @app.get("/workspace/studies", response_model=dict[str, str])
+    def studies() -> dict[str, str]:
+        return {key: value[0] for key, value in STUDIES.items()}
+
+    @app.get("/workspace/studies/{key}")
+    def study(key: str) -> dict[str, Any]:
+        return _guard(lambda: study_data(key))
+
+    @app.get("/workspace/studies/{key}/data")
+    def study_csv(key: str) -> FileResponse:
+        if key not in STUDIES:
+            raise HTTPException(404)
+        path = Path("reports") / STUDIES[key][1] / ("gap.csv" if key == "E7" else "results.csv")
+        if not path.is_file():
+            raise HTTPException(404)
+        return FileResponse(path, filename=f"{key}.csv", media_type="text/csv")
+
+    @app.get("/workspace/studies/{key}/figures/{name}")
+    def study_figure(key: str, name: str) -> FileResponse:
+        if key not in STUDIES or not name.endswith(".png"):
+            raise HTTPException(404)
+        directory = Path("reports") / STUDIES[key][1] / "figures"
+        path = _guard(lambda: owned(directory, name.removesuffix(".png"))).with_suffix(".png")
+        if not path.is_file():
+            raise HTTPException(404)
+        return FileResponse(path, media_type="image/png")
 
     @app.post("/tasks", response_model=sch.ActionResult, status_code=201)
-    def post_task(req: sch.TaskCreate) -> sch.ActionResult:
-        return _guard(lambda: hub.get().add_task(req))
+    def post_task(req: sch.TaskCreate, request: Request) -> sch.ActionResult:
+        session = session_for(request)
+        return _guard(lambda: session.add_task(req))
 
     @app.patch("/tasks/{task_id}", response_model=sch.ActionResult)
-    def patch_task(task_id: str, req: sch.TaskPatch) -> sch.ActionResult:
-        return _guard(lambda: hub.get().patch_task(task_id, req))
+    def patch_task(task_id: str, req: sch.TaskPatch, request: Request) -> sch.ActionResult:
+        session = session_for(request)
+        return _guard(lambda: session.patch_task(task_id, req))
 
     @app.post("/uavs/{uav_id}/ground", response_model=sch.ActionResult)
-    def ground(uav_id: str) -> sch.ActionResult:
-        return _guard(lambda: hub.get().ground(uav_id))
+    def ground(uav_id: str, request: Request) -> sch.ActionResult:
+        session = session_for(request)
+        return _guard(lambda: session.ground(uav_id))
 
     @app.post("/uavs/{uav_id}/release", response_model=sch.ActionResult)
-    def release(uav_id: str) -> sch.ActionResult:
-        return _guard(lambda: hub.get().release(uav_id))
+    def release(uav_id: str, request: Request) -> sch.ActionResult:
+        session = session_for(request)
+        return _guard(lambda: session.release(uav_id))
 
     @app.post("/actions/{action_id}/undo", response_model=sch.ActionResult)
-    def undo(action_id: str) -> sch.ActionResult:
-        return _guard(lambda: hub.get().undo(action_id))
+    def undo(action_id: str, request: Request) -> sch.ActionResult:
+        session = session_for(request)
+        return _guard(lambda: session.undo(action_id))
 
     @app.post("/alerts/{alert_id}/ack", response_model=sch.Alert)
-    def ack(alert_id: str) -> sch.Alert:
-        return _guard(lambda: hub.get().ack(alert_id))
+    def ack(alert_id: str, request: Request) -> sch.Alert:
+        session = session_for(request)
+        return _guard(lambda: session.ack(alert_id))
 
     @app.post("/sim/control", response_model=sch.SimClock)
-    def control(req: sch.SimControl) -> sch.SimClock:
-        s = hub.get()
+    def control(req: sch.SimControl, request: Request) -> sch.SimClock:
+        s = session_for(request)
 
         def apply() -> None:
             if req.action == "play":
+                if s.ended:
+                    raise ControlError("This mission has ended")
+                s.active = True
                 s.playing = True
             elif req.action == "pause":
                 s.playing = False
@@ -177,13 +401,18 @@ def create_app(
             elif req.action == "algorithm":
                 if not req.algorithm:
                     raise ControlError("algorithm requires 'algorithm'")
-                s.set_algorithm(req.algorithm)
+                if not s.research or s.mode != "live":
+                    raise ControlError("Planner changes require a live research session")
+                with s.lock:
+                    if s.managed and s.active and not s.run_id:
+                        if req.replace is None:
+                            raise ControlError("Choose how to handle the unsaved mission")
+                        if req.replace == "save":
+                            workspace.save(s, finalize=False)
+                    s.set_algorithm(req.algorithm)
             elif req.action == "load":
-                d = hub.runs_dir / (req.run_id or "")
-                if not req.run_id or not d.is_dir() or d.parent != hub.runs_dir:
-                    raise KeyError(req.run_id or "")
-                s.playing = False
-                hub.session = SimSession.from_run(d, research=s.research)
+                candidate = SimSession.from_run(archive(req.run_id or ""), research=s.research)
+                replace_session(s, candidate, Replay(replace="discard"))
 
         _guard(apply)
         cur = hub.get()
@@ -198,7 +427,7 @@ def create_app(
         await ws.accept()
         period = 1.0 / (rate or rate_hz)
         differ = Differ()
-        session: SimSession | None = None
+        session_id: str | None = None
         try:
             while True:
                 deadline = monotonic() + period
@@ -209,9 +438,11 @@ def create_app(
                     st = served_fixture(fixture_name)
                 else:
                     cur = hub.get()
-                    if cur is not session:  # a new run was loaded: start with a full state
-                        differ, session = Differ(), cur
                     st = await to_thread(build_state, cur)
+                    if cur is not hub.get() or st.session_id != cur.session_id:
+                        continue
+                    if st.session_id != session_id:
+                        differ, session_id = Differ(), st.session_id
                 msg = differ.next(st)
                 await ws.send_text(msg.model_dump_json())
                 await sleep(max(0.0, deadline - monotonic()))

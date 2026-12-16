@@ -75,7 +75,7 @@ for (const [name, viewport] of [
       const cols = await page
         .getByTestId("console-root")
         .evaluate((el) => getComputedStyle(el).gridTemplateColumns);
-      expect(cols).not.toContain("480px");
+      expect(cols).not.toContain("470px");
       const map = (await page.getByTestId("map").boundingBox())!;
       expect(map.width).toBeGreaterThan(viewport.width - 2); // map runs full width
       await expect(page.getByTestId("alerts")).toBeVisible();
@@ -159,15 +159,15 @@ function minOf(boxes: Box[]) {
   };
 }
 
-test.describe("laptop anchor is unchanged", () => {
+test.describe("laptop anchor", () => {
   test.use({ viewport: LAPTOP });
-  test("keeps the 480 px side column", async ({ page }) => {
+  test("shows the 470 px side column", async ({ page }) => {
     await open(page, "nominal");
     await expect(page.locator("html")).toHaveAttribute("data-device", "laptop");
     const cols = await page
       .getByTestId("console-root")
       .evaluate((el) => getComputedStyle(el).gridTemplateColumns);
-    expect(cols).toContain("480px");
+    expect(cols).toContain("470px");
   });
 });
 

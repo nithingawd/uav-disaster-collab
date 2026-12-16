@@ -9,6 +9,7 @@ from shapely.geometry.base import BaseGeometry
 from uavsim.api import schemas as sch
 from uavsim.api.sim_control import SimSession
 from uavsim.core.types import TaskStatus
+from uavsim.world.world import World
 
 AT_RISK_MARGIN_S = 300.0
 COLLECTIONS = ("uavs", "tasks", "stations", "hazards", "alerts", "groups")
@@ -27,7 +28,10 @@ def _ring(geom: BaseGeometry) -> list[tuple[float, float]]:
 
 
 def world_static(s: SimSession) -> sch.WorldStatic:
-    w = s.engine.world
+    return world_geometry(s.engine.world)
+
+
+def world_geometry(w: World) -> sch.WorldStatic:
     collapsed = [
         sch.Building(id=z.id, polygon=_ring(z.polygon), height_m=0.0, collapsed=True)
         for z in w.collapsed
@@ -96,6 +100,7 @@ def _tasks(s: SimSession) -> list[sch.Task]:
     out = []
     for task in sorted(eng.world.visible_tasks().values(), key=lambda k: k.id):
         e = eta.get(task.id) if task.id in owners else None
+        record = eng.ledger.records.get(task.id)
         done = task.status in _DONE
         if done:
             risk = "none"
@@ -120,6 +125,8 @@ def _tasks(s: SimSession) -> list[sch.Task]:
                 hard_deadline_s=task.hard_deadline,
                 assigned_uav=owners.get(task.id),
                 eta_start_s=e,
+                started_s=record.start_t if record else None,
+                completed_s=record.complete_t if record else None,
                 deadline_risk=risk,  # type: ignore[arg-type]
                 cancel_pending=s.cancel_pending(task.id),
             )
@@ -156,9 +163,9 @@ def _stations(s: SimSession) -> list[sch.Station]:
     return out
 
 
-def _hazards(s: SimSession) -> list[sch.Hazard]:
-    h = s.engine.world.hazards
-    t = s.t
+def world_hazards(world: World) -> list[sch.Hazard]:
+    h = world.hazards
+    t = world.t
     out = [
         sch.Hazard(id=f.id, kind="fire", polygon=_ring(f.footprint()), active=True)
         for f in sorted(h.fires.values(), key=lambda x: x.id)
@@ -191,6 +198,12 @@ def build_state(s: SimSession, status: sch.StreamStatus | None = None) -> sch.St
             for g in eng._groups
         ]
         return sch.State(
+            session_id=s.session_id,
+            active=s.active,
+            direct_replay=s.direct_replay,
+            save_error=s.save_error,
+            initial_plan_s=s.initial_plan_s,
+            first_assignment_s=s.first_assignment_s,
             mode=s.mode,
             run_id=s.run_id,
             scenario=w.scenario.name,
@@ -204,7 +217,7 @@ def build_state(s: SimSession, status: sch.StreamStatus | None = None) -> sch.St
             uavs=[_uav(s, a) for a in eng._order],
             tasks=_tasks(s),
             stations=_stations(s),
-            hazards=_hazards(s),
+            hazards=world_hazards(w),
             comm_links=sorted((min(a, b), max(a, b)) for a, b in w.comm_graph.edges()),
             groups=groups,
             wind_mps=(float(mean[0]), float(mean[1])),
@@ -219,6 +232,7 @@ def plan_of(s: SimSession) -> sch.Plan:
     with s.lock:
         eng = s.engine
         return sch.Plan(
+            session_id=s.session_id,
             t=s.t,
             uavs=[
                 sch.UavPlan(

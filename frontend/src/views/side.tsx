@@ -74,91 +74,132 @@ export function AlertAnnouncer() {
   );
 }
 
-export const AlertsPanel = forwardRef<HTMLElement, { state: State; cap?: number }>(
-  function AlertsPanel({ state, cap }, ref) {
-    const device = useConsole((s) => s.device);
-    const [all, setAll] = useState(false);
-    const open = openAlerts(state.alerts);
-    // Show what fits; the rest are counted on a pinned line, never scrolled out of sight.
-    const limit = cap ?? ALERTS_VISIBLE[device];
-    const max = all ? open.length : limit;
-    const shown = open.slice(0, max);
-    const hidden = open.slice(max);
-    const oldest = hidden.reduce((m, a) => Math.min(m, a.t), Infinity);
-    const ack = (id: string) =>
-      void api.POST("/alerts/{alert_id}/ack", { params: { path: { alert_id: id } } });
-    return (
-      <section
-        className="alerts"
-        aria-label="Alerts"
-        data-testid="alerts"
-        data-expanded={all}
-        ref={ref}
-        tabIndex={-1}
-      >
-        <h2 className="sr-only">{open.length} unacknowledged alerts</h2>
-        {open.length === 0 ? (
-          <p className="alerts-empty">
-            <Icon name="ok" />
-            No open alerts.
-          </p>
-        ) : (
-          <ul className="alert-list">
-            {shown.map((a) => (
-              <li
-                key={a.id}
-                className="alert"
-                data-alert={a.kind}
-                data-level={CAUTION.has(a.kind) ? "caution" : "danger"}
-              >
-                <Icon name={CAUTION.has(a.kind) ? "caution" : "danger"} />
-                <div>
-                  <h3>
-                    {ALERT_TITLE[a.kind]}: {a.subject}
-                  </h3>
-                  <p>
-                    {met(a.t)} · {a.message}
-                  </p>
-                </div>
-                <div className="actions">
-                  {SUBJECT[a.kind] && (
-                    <button
-                      type="button"
-                      className="btn btn-sm"
-                      onClick={() => select({ kind: SUBJECT[a.kind]!, id: a.subject })}
-                    >
-                      Show
-                    </button>
-                  )}
-                  <button type="button" className="btn btn-sm" onClick={() => ack(a.id)}>
-                    Acknowledge
+export const AlertsPanel = forwardRef<
+  HTMLElement,
+  { state: State; cap?: number; onShow?: () => void; history?: boolean }
+>(function AlertsPanel({ state, cap, onShow, history }, ref) {
+  const device = useConsole((s) => s.device);
+  const [all, setAll] = useState(false);
+  const open = openAlerts(state.alerts);
+  // Show what fits; the rest are counted on a pinned line, never scrolled out of sight.
+  const limit = cap ?? ALERTS_VISIBLE[device];
+  const max = all ? open.length : limit;
+  const shown = open.slice(0, max);
+  const hidden = open.slice(max);
+  const oldest = hidden.reduce((m, a) => Math.min(m, a.t), Infinity);
+  const ack = (id: string) =>
+    void api.POST("/alerts/{alert_id}/ack", { params: { path: { alert_id: id } } });
+  return (
+    <section
+      className="alerts"
+      aria-label="Alerts"
+      data-testid="alerts"
+      data-expanded={all}
+      ref={ref}
+      tabIndex={-1}
+    >
+      <h2 className="sr-only">{open.length} unacknowledged alerts</h2>
+      {open.length === 0 ? (
+        <p className="alerts-empty">
+          <Icon name="ok" />
+          No open alerts.
+        </p>
+      ) : (
+        <ul className="alert-list">
+          {shown.map((a) => (
+            <li
+              key={a.id}
+              className="alert"
+              data-alert={a.kind}
+              data-level={CAUTION.has(a.kind) ? "caution" : "danger"}
+            >
+              <Icon name={CAUTION.has(a.kind) ? "caution" : "danger"} />
+              <div>
+                <h3>
+                  {ALERT_TITLE[a.kind]}: {a.subject}
+                </h3>
+                <p>
+                  {met(a.t)} · {a.message}
+                  {a.resolved && " · Resolved"}
+                  {(a.occurrences ?? 1) > 1 && ` · ${a.occurrences} occurrences`}
+                </p>
+              </div>
+              <div className="actions">
+                {SUBJECT[a.kind] && (
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    onClick={() => {
+                      select({ kind: SUBJECT[a.kind]!, id: a.subject });
+                      onShow?.();
+                    }}
+                  >
+                    Show
                   </button>
-                </div>
-              </li>
-            ))}
+                )}
+                <button type="button" className="btn btn-sm" onClick={() => ack(a.id)}>
+                  Acknowledge
+                </button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      {open.length > limit && (
+        <button
+          type="button"
+          className="alerts-more"
+          aria-expanded={all}
+          onClick={() => setAll(!all)}
+        >
+          <Icon name="chevron" />
+          {all ? "Show fewer alerts" : `+${hidden.length} more, oldest ${met(oldest)}`}
+        </button>
+      )}
+      {history && state.alerts.some((a) => a.acked) && (
+        <details className="alert-history">
+          <summary>Acknowledged alerts</summary>
+          <ul>
+            {state.alerts
+              .filter((a) => a.acked)
+              .map((a) => (
+                <li key={a.id}>
+                  {met(a.t)} · {ALERT_TITLE[a.kind]}: {a.subject}
+                  {a.resolved ? " · Resolved" : ""}
+                </li>
+              ))}
           </ul>
-        )}
-        {open.length > limit && (
-          <button
-            type="button"
-            className="alerts-more"
-            aria-expanded={all}
-            onClick={() => setAll(!all)}
-          >
-            <Icon name="chevron" />
-            {all ? "Show fewer alerts" : `+${hidden.length} more, oldest ${met(oldest)}`}
-          </button>
-        )}
-      </section>
-    );
-  },
-);
+        </details>
+      )}
+    </section>
+  );
+});
 
 const ACTION_LABEL: Record<string, string> = {
   ground: "Grounded",
   cancel: "Cancelled",
   add_task: "Added",
 };
+
+export function FlightActivity({ uavs }: { uavs: State["uavs"] }) {
+  const stale = useStale();
+  const flying = uavs.filter((u) => u.mode === "TRANSIT" || u.mode === "RTB").length;
+  const working = uavs.filter((u) => u.mode === "TASK").length;
+  const charging = uavs.filter((u) => u.mode === "CHARGING").length;
+  return (
+    <div className="flight-activity">
+      <h2>Flight activity</h2>
+      {stale ? (
+        <p>Awaiting fresh telemetry</p>
+      ) : (
+        <p>
+          <strong>{flying}</strong> in transit · <strong>{working}</strong> on task ·{" "}
+          <strong>{charging}</strong> charging
+        </p>
+      )}
+    </div>
+  );
+}
 
 /** Undo windows (PRD 21.4 item 7), submitted tasks and the last error. */
 export function ActionsStrip() {
@@ -194,12 +235,44 @@ export function ActionsStrip() {
   );
 }
 
+export function TaskInspector({ state }: { state: State }) {
+  const selected = useConsole((s) => s.selection);
+  const task =
+    selected?.kind === "task" ? state.tasks.find((t) => t.id === selected.id) : undefined;
+  if (!task) return null;
+  return (
+    <section className="course task-inspector" aria-label={`Job ${task.id}`}>
+      <div className="course-head">
+        <h2>
+          {task.id} · {task.type} · P{task.priority}
+        </h2>
+        <button className="btn btn-sm" aria-label="Close job" onClick={() => select(null)}>
+          <Icon name="close" />
+        </button>
+        <p className="course-facts">
+          <span>{task.status.replaceAll("_", " ")}</span>
+          <span>{task.assigned_uav ?? "Unassigned"}</span>
+          <span>Deadline {met(task.soft_deadline_s)}</span>
+          {task.started_s != null && <span>Started {met(task.started_s)}</span>}
+          {task.completed_s != null && <span>Completed {met(task.completed_s)}</span>}
+        </p>
+      </div>
+    </section>
+  );
+}
+
 /** The selected UAV's course: control descriptions in visit order (signature). */
 export function CourseCard({ state }: { state: State }) {
   const sel = useConsole((s) => s.selection);
   const plan = useConsole((s) => s.plan);
   const stale = useStale();
-  const u = sel?.kind === "uav" ? state.uavs.find((x) => x.id === sel.id) : undefined;
+  const uavId =
+    sel?.kind === "uav"
+      ? sel.id
+      : sel?.kind === "task"
+        ? state.tasks.find((t) => t.id === sel.id)?.assigned_uav
+        : null;
+  const u = state.uavs.find((x) => x.id === uavId);
   if (!u) return null;
   const controls = courseControls(state, plan, u.id);
   const margin = u.soc_wh - u.reserve_wh;
@@ -217,6 +290,8 @@ export function CourseCard({ state }: { state: State }) {
         </h2>
         <div className="group">
           {u.alive &&
+            state.mode !== "replay" &&
+            state.clock.status !== "ended" &&
             (u.grounded ? (
               <button type="button" className="btn btn-sm" onClick={() => releaseUav(u)}>
                 <Icon name="release" />

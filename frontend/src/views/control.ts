@@ -4,12 +4,16 @@ import { setSnapshot } from "../state/store";
 import { met } from "./format";
 
 export function control(body: SimControl): void {
-  void api.POST("/sim/control", { body }).then(({ error }) => {
-    if (error)
-      setSnapshot({
-        error: String((error as { detail?: unknown }).detail ?? "Simulation control failed."),
-      });
-  });
+  void api.POST("/sim/control", { body }).then(
+    ({ error }) => {
+      if (error)
+        setSnapshot({
+          error: String((error as { detail?: unknown }).detail ?? "Simulation control failed."),
+        });
+    },
+    () =>
+      setSnapshot({ error: "Could not reach the simulation. Check the connection and try again." }),
+  );
 }
 
 export function jumpToEvent(event: LogEvent): void {

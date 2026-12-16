@@ -1,5 +1,4 @@
 import { expect, test, type Page } from "@playwright/test";
-import { openConsole } from "../openConsole";
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -8,24 +7,13 @@ import { join } from "node:path";
 const proof = process.env.REPLAY_PROOF;
 test.describe.configure({ mode: "serial" });
 
-/** The run picker, Load and Export MP4 live in the top bar's Replay menu. */
-async function openReplayMenu(page: Page) {
-  const menu = page.getByTestId("controls").getByRole("button", { name: "Saved runs" });
-  if ((await menu.getAttribute("aria-expanded")) !== "true") await menu.click();
-}
-
 async function loadRun(page: Page) {
-  await openConsole(page, "/");
-  await expect(page.getByTestId("connection")).toContainText("stream open");
-  await openReplayMenu(page);
-  const pick = page.getByLabel("Saved run to replay");
-  await expect(pick.locator("option")).not.toHaveCount(1);
-  await pick.selectOption({ index: 1 });
-  page.once("dialog", (d) => void d.accept()); // leaving the live session is confirmed
-  const loaded = page.waitForResponse((r) => r.url().endsWith("/sim/control") && r.ok());
-  await page.getByTestId("controls").getByRole("button", { name: "Load" }).click();
-  await loaded;
-  await expect(page.locator(".mode-mark")).toHaveText("REPLAY");
+  await page.goto("/history");
+  await page.locator(".workspace-table tbody").getByRole("link").first().click();
+  await page.getByRole("button", { name: "Replay", exact: true }).click();
+  const discard = page.getByRole("button", { name: "Discard", exact: true });
+  if (await discard.isVisible()) await discard.click();
+  await expect(page.locator(".console .mode-mark")).toContainText("REPLAY");
   await expect(page.locator(".topbar .met")).toHaveText("T+00:00:00");
 }
 
@@ -82,7 +70,6 @@ test("a saved run replays as an animation with play and pause", async ({ page })
 test("Export MP4 downloads a video that plays to the end in Chromium", async ({ page }) => {
   await loadRun(page);
   const download = page.waitForEvent("download", { timeout: 340_000 });
-  await openReplayMenu(page);
   await page.getByTestId("controls").getByRole("button", { name: "Export MP4" }).click();
   await expect(page.getByTestId("export-progress")).toBeVisible();
   const dl = await download;

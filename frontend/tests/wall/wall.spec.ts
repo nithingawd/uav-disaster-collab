@@ -18,6 +18,11 @@ test("the alert band runs across the top, above the map", async ({ page }) => {
   const m = (await page.getByTestId("map").boundingBox())!;
   expect(b.width).toBeGreaterThan(2500);
   expect(b.y + b.height).toBeLessThanOrEqual(m.y + 1);
+  const more = band.getByRole("button", { name: /\+\d+ more/ });
+  const control = (await more.boundingBox())!;
+  expect(control.y + control.height).toBeLessThanOrEqual(m.y + 1);
+  await more.click();
+  await expect(band.getByRole("button", { name: "Show fewer alerts" })).toBeVisible();
 });
 
 for (const [fixture, n] of [

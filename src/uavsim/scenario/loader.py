@@ -529,7 +529,8 @@ def check_scenario(scenario: Scenario, cfg: Config, uav_ids: frozenset[str]) -> 
             problems.append(f"{what}: point {list(c)} is outside the world [0,{sx}]x[0,{sy}]")
 
     for t in scenario.tasks:
-        for c in (t.pos, t.drop, *(t.polygon or [])):
+        pickup = t.pickup if isinstance(t.pickup, tuple) else None
+        for c in (t.pos, t.drop, pickup, *(t.polygon or [])):
             if c is not None:
                 inside(c, f"task {t.id}")
         if isinstance(t.pickup, str) and t.pickup not in stations:
@@ -545,8 +546,22 @@ def check_scenario(scenario: Scenario, cfg: Config, uav_ids: frozenset[str]) -> 
             problems.append(f"{where}: station '{p['station']}' does not exist")
         if "uav" in p and p["uav"] not in uav_ids:
             problems.append(f"{where}: UAV '{p['uav']}' is not in the fleet")
+        for coord in p.get("polygon", ()):
+            inside(coord, where)
+        for field in ("to", "center"):
+            if (coord := p.get(field)) is not None:
+                inside(coord, where)
         if e.type == EventType.TASK_ARRIVAL:
-            task_ids.add(p["task"]["id"])
+            task = TaskSpec.model_validate(p["task"])
+            if task.id in task_ids:
+                problems.append(f"{where}: job '{task.id}' is already defined")
+            task_ids.add(task.id)
+            pickup = task.pickup if isinstance(task.pickup, tuple) else None
+            for point in (task.pos, task.drop, pickup, *(task.polygon or [])):
+                if point is not None:
+                    inside(point, where)
+            if isinstance(task.pickup, str) and task.pickup not in stations:
+                problems.append(f"{where}: pickup station '{task.pickup}' does not exist")
         elif e.type in (EventType.TASK_CANCEL, EventType.PRIORITY_CHANGE):
             if p["task"] not in task_ids:
                 problems.append(f"{where}: task '{p['task']}' is not defined before this event")

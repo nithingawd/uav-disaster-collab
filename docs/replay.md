@@ -8,11 +8,11 @@ uv run uavsim dashboard --runs-dir reports/phase7/replanning/runs/replanning
 ```
 
 `--runs-dir` is a folder with one saved run per subfolder (`config.yaml`, `summary.json`, …).
-Pick a run in **Replay a saved run** in the top bar and press **Load** (in live mode this asks
-for confirmation, because it ends the live session). The mode mark switches to REPLAY; **Play**,
-**Pause**, **Speed** (default 20× in replay) and the time-strip scrubber drive it.
+Open **History**, select a saved run, and choose **Replay** from its debrief. If a live mission has unsaved results, choose **Save and continue**, **Discard**, or **Cancel**. **Play**, **Pause**, **Speed** (default 20×) and the time strip drive playback. Newly saved console runs include timed operator inputs. Older archives replay from configuration, and the debrief marks whether those inputs are available.
 
-**Export MP4** (top bar, replay only) renders the whole mission into a 12 s, 15 fps, 1280×720
+To start a fresh interactive mission from the same configuration, use **Start live copy**. The saved run and its original results stay in History.
+
+**Export MP4** (Mission Control top bar in replay) renders the whole mission into a 12 s, 15 fps, 1280×720
 H.264 MP4 from the replay view and downloads it. Progress is shown; **Cancel** stops it. It
 needs a browser with WebCodecs (Chrome/Edge, recent Firefox/Safari) or MediaRecorder MP4.
 

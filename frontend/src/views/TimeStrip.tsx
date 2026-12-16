@@ -28,10 +28,23 @@ export function TimeStrip({ state }: { state: State }) {
   const all = useConsole(missionEvents);
   const replay = state.mode === "replay";
   const c = state.clock;
+  const status =
+    c.status === "disconnected"
+      ? "Disconnected"
+      : c.status === "ended"
+        ? "Ended"
+        : c.playing
+          ? replay
+            ? "Playing replay"
+            : "Running"
+          : c.t === 0 && state.mode === "live"
+            ? "Ready"
+            : "Paused";
   const x = scaleLinear()
     .domain([0, Math.max(1, c.duration_s)])
     .range([8, width - 8]);
   const events = all.filter((e) => e.type.startsWith("EVENT_"));
+  const labelToLeft = x(c.t) > width - 78;
   const seek = (t: number) => control({ action: "seek", t });
   const commit = () => {
     if (drag !== null) seek(drag);
@@ -39,6 +52,10 @@ export function TimeStrip({ state }: { state: State }) {
   };
   return (
     <footer className="timestrip" aria-label="Mission timeline">
+      <div className="timeline-label">
+        <h2>Mission timeline</h2>
+        <span data-playing={c.playing}>{status}</span>
+      </div>
       <span className="muted">{met(0)}</span>
       <div
         className="track"
@@ -82,7 +99,12 @@ export function TimeStrip({ state }: { state: State }) {
               <line key={a.id} className="tick alert" x1={x(a.t)} x2={x(a.t)} y1={4} y2={28} />
             ))}
             <line className="now" x1={x(c.t)} x2={x(c.t)} y1={2} y2={30} />
-            <text className="t-label" x={x(c.t) + 4} y={44}>
+            <text
+              className="t-label"
+              x={x(c.t) + (labelToLeft ? -4 : 4)}
+              y={44}
+              textAnchor={labelToLeft ? "end" : "start"}
+            >
               {met(c.t)}
             </text>
           </g>

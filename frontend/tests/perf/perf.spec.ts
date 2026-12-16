@@ -10,7 +10,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 const OUT = "../proof/perf";
 const WINDOW_MS = 10_000;
 const CASES = [
-  { name: "nominal-live", url: "/", play: true, minFps: 5 },
+  { name: "nominal-live", url: "/mission", play: true, minFps: 5 },
   { name: "nominal-fixture", url: "/?fixture=nominal", play: false, minFps: 5 },
   { name: "stress_40", url: "/?fixture=stress_40", play: false, minFps: 2 },
 ] as const;

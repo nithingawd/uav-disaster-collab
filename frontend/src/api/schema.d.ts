@@ -106,6 +106,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/runs/{run_id}/download": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download Run */
+        get: operations["download_run_runs__run_id__download_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runs/{run_id}/jobs/{job_id}/route": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Job Route */
+        get: operations["get_job_route_runs__run_id__jobs__job_id__route_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/runs/{run_id}/world": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Run World */
+        get: operations["get_run_world_runs__run_id__world_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/sim/control": {
         parameters: {
             query?: never;
@@ -208,6 +259,314 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/workspace": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Capabilities */
+        get: operations["capabilities_workspace_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspace/comparisons": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Comparisons */
+        get: operations["comparisons_workspace_comparisons_get"];
+        put?: never;
+        /** Compare */
+        post: operations["compare_workspace_comparisons_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspace/comparisons/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Comparison */
+        get: operations["comparison_workspace_comparisons__key__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspace/comparisons/{key}/cancel/{planner}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel Comparison */
+        post: operations["cancel_comparison_workspace_comparisons__key__cancel__planner__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspace/comparisons/{key}/retry/{planner}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Retry Comparison */
+        post: operations["retry_comparison_workspace_comparisons__key__retry__planner__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspace/generate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Generate */
+        post: operations["generate_workspace_generate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspace/launch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Launch */
+        post: operations["launch_workspace_launch_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspace/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preview */
+        post: operations["preview_workspace_preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspace/replay/{run_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Replay */
+        post: operations["replay_workspace_replay__run_id__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspace/save-run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Retry Save */
+        post: operations["retry_save_workspace_save_run_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspace/scenarios": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Saved Scenarios */
+        get: operations["saved_scenarios_workspace_scenarios_get"];
+        put?: never;
+        /** Save Scenario */
+        post: operations["save_scenario_workspace_scenarios_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspace/scenarios/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Scenario */
+        get: operations["get_scenario_workspace_scenarios__key__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspace/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stop */
+        post: operations["stop_workspace_stop_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspace/studies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Studies */
+        get: operations["studies_workspace_studies_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspace/studies/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Study */
+        get: operations["study_workspace_studies__key__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspace/studies/{key}/data": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Study Csv */
+        get: operations["study_csv_workspace_studies__key__data_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspace/studies/{key}/figures/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Study Figure */
+        get: operations["study_figure_workspace_studies__key__figures__name__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/workspace/templates/{key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Template */
+        get: operations["template_workspace_templates__key__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/world": {
         parameters: {
             query?: never;
@@ -256,6 +615,10 @@ export interface components {
             kind: "uav_failure" | "reserve_risk" | "station_offline" | "comm_blackout" | "critical_unassigned" | "replan_failure";
             /** Message */
             message: string;
+            /** Occurrences */
+            occurrences?: number | null;
+            /** Resolved */
+            resolved?: boolean | null;
             /** Subject */
             subject: string;
             /** T */
@@ -278,6 +641,47 @@ export interface components {
                 number
             ][];
         };
+        /** Capabilities */
+        Capabilities: {
+            /** Aircraft */
+            aircraft: string[];
+            /**
+             * Max Duration S
+             * @default 86400
+             */
+            max_duration_s: number;
+            /**
+             * Max Fleet
+             * @default 40
+             */
+            max_fleet: number;
+            /**
+             * Max Jobs
+             * @default 200
+             */
+            max_jobs: number;
+            /** Min Duration S */
+            min_duration_s: number;
+            /** Planners */
+            planners: {
+                [key: string]: [
+                    string,
+                    string
+                ];
+            };
+            /** Research */
+            research: boolean;
+            /** Templates */
+            templates: {
+                [key: string]: string;
+            };
+        };
+        /**
+         * Capability
+         * @description Sensor or payload capability a UAV offers and a task may require.
+         * @enum {string}
+         */
+        Capability: "camera_rgb" | "camera_thermal" | "payload" | "comm_relay";
         /**
          * ChargeChange
          * @description A UAV's next charge/swap station before and after a replan (None: no stop planned).
@@ -289,6 +693,42 @@ export interface components {
             before: string | null;
             /** Uav Id */
             uav_id: string;
+        };
+        /** Comparison */
+        Comparison: {
+            draft: components["schemas"]["Draft"];
+            /** Id */
+            id: string;
+            /** Intervention Run */
+            intervention_run: string | null;
+            /** Revision */
+            revision: string;
+            /** Rows */
+            rows: components["schemas"]["ComparisonRow"][];
+        };
+        /** ComparisonInput */
+        ComparisonInput: {
+            /** Algorithms */
+            algorithms: string[];
+            /** Intervention Run */
+            intervention_run?: string | null;
+            /** Revision */
+            revision: string;
+        };
+        /** ComparisonRow */
+        ComparisonRow: {
+            /** Algorithm */
+            algorithm: string;
+            /** Error */
+            error?: string | null;
+            /** Run Id */
+            run_id?: string | null;
+            /**
+             * Status
+             * @default queued
+             * @enum {string}
+             */
+            status: "queued" | "running" | "completed" | "failed" | "cancelled";
         };
         /**
          * Delta
@@ -328,6 +768,52 @@ export interface components {
                 }[];
             };
         };
+        /** Draft */
+        Draft: {
+            /** Algorithm */
+            algorithm: string;
+            /** Base */
+            base: string;
+            /** Duration S */
+            duration_s: number;
+            /** Events */
+            events: components["schemas"]["EventSpec"][];
+            /** Fleet */
+            fleet: {
+                [key: string]: number;
+            };
+            /** Name */
+            name: string;
+            /** Seed */
+            seed: number;
+            /** Tasks */
+            tasks: components["schemas"]["TaskSpec"][];
+        };
+        /**
+         * EventSpec
+         * @description One scripted ``events:`` item.
+         */
+        EventSpec: {
+            /** Payload */
+            payload?: {
+                [key: string]: unknown;
+            };
+            /** T */
+            t: number;
+            type: components["schemas"]["EventType"];
+        };
+        /**
+         * EventType
+         * @description Dynamic event types (PRD Section 7.2).
+         * @enum {string}
+         */
+        EventType: "TASK_ARRIVAL" | "TASK_CANCEL" | "PRIORITY_CHANGE" | "HAZARD_ADD" | "HAZARD_UPDATE" | "HAZARD_REMOVE" | "UAV_FAILURE" | "STATION_OFFLINE" | "STATION_ONLINE" | "STATION_MOVE" | "COMM_BLACKOUT" | "WIND_CHANGE";
+        /** Generate */
+        Generate: {
+            /** Count */
+            count: number;
+            draft: components["schemas"]["Draft"];
+        };
         /** Group */
         Group: {
             /** Algorithm */
@@ -362,6 +848,15 @@ export interface components {
                 number
             ][];
         };
+        /** Launch */
+        Launch: {
+            /** Current */
+            current?: string | null;
+            /** Replace */
+            replace?: ("discard" | "save") | null;
+            /** Revision */
+            revision: string;
+        };
         /** LogEvent */
         LogEvent: {
             /** Data */
@@ -375,6 +870,8 @@ export interface components {
         };
         /** Plan */
         Plan: {
+            /** Session Id */
+            session_id?: string | null;
             /** T */
             t: number;
             /** Uavs */
@@ -416,6 +913,23 @@ export interface components {
              */
             z: number;
         };
+        /** Preview */
+        Preview: {
+            draft: components["schemas"]["Draft"];
+            /** Hazards */
+            hazards?: components["schemas"]["Hazard"][];
+            /** Stations */
+            stations: {
+                [key: string]: [
+                    number,
+                    number,
+                    number
+                ];
+            };
+            /** Warnings */
+            warnings: string[];
+            world: components["schemas"]["WorldStatic"];
+        };
         /**
          * ReplanDiff
          * @description What one replanning cycle changed (plan-diff view).
@@ -436,6 +950,13 @@ export interface components {
             /** T */
             t: number;
         };
+        /** Replay */
+        Replay: {
+            /** Current */
+            current?: string | null;
+            /** Replace */
+            replace?: ("discard" | "save") | null;
+        };
         /** Reservation */
         Reservation: {
             /** End S */
@@ -451,37 +972,85 @@ export interface components {
         RunDetail: {
             /** Algorithm */
             algorithm: string;
+            /** Counts */
+            counts?: {
+                [key: string]: unknown;
+            };
+            /** Created Utc */
+            created_utc?: string | null;
             /** Duration S */
             duration_s: number;
             /** Events */
             events: components["schemas"]["LogEvent"][];
             /** Id */
             id: string;
+            /** Issue */
+            issue?: string | null;
             /** Kpis */
             kpis: {
                 [key: string]: unknown;
             };
+            /** Outcomes */
+            outcomes?: {
+                [key: string]: unknown;
+            }[];
+            /**
+             * Partial
+             * @default false
+             */
+            partial: boolean;
+            /**
+             * Recorded Inputs
+             * @default false
+             */
+            recorded_inputs: boolean;
+            /** Revision */
+            revision?: string | null;
             /** Scenario */
             scenario: string;
             /** Seed */
             seed: number;
+            /** Timing */
+            timing?: {
+                [key: string]: unknown;
+            };
+            world?: components["schemas"]["WorldStatic"] | null;
         };
         /** RunInfo */
         RunInfo: {
             /** Algorithm */
             algorithm: string;
+            /** Counts */
+            counts?: {
+                [key: string]: unknown;
+            };
+            /** Created Utc */
+            created_utc?: string | null;
             /** Duration S */
             duration_s: number;
             /** Id */
             id: string;
+            /** Issue */
+            issue?: string | null;
             /** Kpis */
             kpis: {
                 [key: string]: unknown;
             };
+            /**
+             * Partial
+             * @default false
+             */
+            partial: boolean;
+            /** Revision */
+            revision?: string | null;
             /** Scenario */
             scenario: string;
             /** Seed */
             seed: number;
+            /** Timing */
+            timing?: {
+                [key: string]: unknown;
+            };
         };
         /** SimClock */
         SimClock: {
@@ -508,6 +1077,8 @@ export interface components {
             action: "play" | "pause" | "speed" | "seek" | "jump" | "load" | "algorithm";
             /** Algorithm */
             algorithm?: string | null;
+            /** Replace */
+            replace?: ("discard" | "save") | null;
             /** Run Id */
             run_id?: string | null;
             /** Speed */
@@ -520,6 +1091,8 @@ export interface components {
          * @description Full console state at one instant.
          */
         State: {
+            /** Active */
+            active?: boolean | null;
             /** Alerts */
             alerts: components["schemas"]["Alert"][];
             /** Algorithm */
@@ -532,12 +1105,18 @@ export interface components {
             ][];
             /** Coordination Mode */
             coordination_mode: string;
+            /** Direct Replay */
+            direct_replay?: boolean | null;
             /** Events */
             events: components["schemas"]["LogEvent"][];
+            /** First Assignment S */
+            first_assignment_s?: number | null;
             /** Groups */
             groups: components["schemas"]["Group"][];
             /** Hazards */
             hazards: components["schemas"]["Hazard"][];
+            /** Initial Plan S */
+            initial_plan_s?: number | null;
             /** Kpis */
             kpis: {
                 [key: string]: number | null;
@@ -556,8 +1135,12 @@ export interface components {
             research: boolean;
             /** Run Id */
             run_id: string | null;
+            /** Save Error */
+            save_error?: string | null;
             /** Scenario */
             scenario: string;
+            /** Session Id */
+            session_id?: string | null;
             /** Stations */
             stations: components["schemas"]["Station"][];
             /** Tasks */
@@ -606,6 +1189,8 @@ export interface components {
              * @default false
              */
             cancel_pending: boolean;
+            /** Completed S */
+            completed_s?: number | null;
             /**
              * Deadline Risk
              * @enum {string}
@@ -629,6 +1214,8 @@ export interface components {
             release_s: number;
             /** Soft Deadline S */
             soft_deadline_s: number;
+            /** Started S */
+            started_s?: number | null;
             /** Status */
             status: string;
             type: components["schemas"]["TaskType"];
@@ -684,6 +1271,77 @@ export interface components {
             cancel: boolean;
             /** Priority */
             priority?: number | null;
+        };
+        /**
+         * TaskSpec
+         * @description One task as written in a scenario (or a ``TASK_ARRIVAL`` payload).
+         */
+        TaskSpec: {
+            /** Drop */
+            drop?: [
+                number,
+                number
+            ] | [
+                number,
+                number,
+                number
+            ] | null;
+            /** Duration S */
+            duration_s?: number | null;
+            /** Hard Deadline */
+            hard_deadline?: number | null;
+            /** Id */
+            id: string;
+            /**
+             * Min Uavs
+             * @default 1
+             */
+            min_uavs: number;
+            /**
+             * Payload Kg
+             * @default 0
+             */
+            payload_kg: number;
+            /** Pickup */
+            pickup?: string | [
+                number,
+                number
+            ] | [
+                number,
+                number,
+                number
+            ] | null;
+            /** Polygon */
+            polygon?: [
+                number,
+                number
+            ][] | null;
+            /** Pos */
+            pos?: [
+                number,
+                number
+            ] | [
+                number,
+                number,
+                number
+            ] | null;
+            /** Priority */
+            priority: number;
+            /**
+             * Release
+             * @default 0
+             */
+            release: number;
+            /** Required Caps */
+            required_caps?: components["schemas"]["Capability"][] | null;
+            /** Soft Deadline */
+            soft_deadline?: number | null;
+            type: components["schemas"]["TaskType"];
+            /** Window */
+            window?: [
+                number,
+                number
+            ] | null;
         };
         /**
          * TaskType
@@ -943,6 +1601,100 @@ export interface operations {
             };
         };
     };
+    download_run_runs__run_id__download_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_job_route_runs__run_id__jobs__job_id__route_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Point"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_run_world_runs__run_id__world_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WorldStatic"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     control_sim_control_post: {
         parameters: {
             query?: never;
@@ -1137,10 +1889,588 @@ export interface operations {
             };
         };
     };
+    capabilities_workspace_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Capabilities"];
+                };
+            };
+        };
+    };
+    comparisons_workspace_comparisons_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Comparison"][];
+                };
+            };
+        };
+    };
+    compare_workspace_comparisons_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ComparisonInput"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Comparison"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    comparison_workspace_comparisons__key__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Comparison"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_comparison_workspace_comparisons__key__cancel__planner__post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+                planner: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Comparison"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    retry_comparison_workspace_comparisons__key__retry__planner__post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+                planner: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Comparison"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    generate_workspace_generate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Generate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Preview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    launch_workspace_launch_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Launch"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["State"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    preview_workspace_preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Draft"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Preview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    replay_workspace_replay__run_id__post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                run_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Replay"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["State"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    retry_save_workspace_save_run_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string;
+                };
+            };
+        };
+    };
+    saved_scenarios_workspace_scenarios_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    save_scenario_workspace_scenarios_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Draft"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_scenario_workspace_scenarios__key__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Preview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    stop_workspace_stop_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["State"];
+                };
+            };
+        };
+    };
+    studies_workspace_studies_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
+                };
+            };
+        };
+    };
+    study_workspace_studies__key__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    study_csv_workspace_studies__key__data_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    study_figure_workspace_studies__key__figures__name__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    template_workspace_templates__key__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Preview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     get_world_world_get: {
         parameters: {
             query?: {
                 fixture?: string | null;
+                session_id?: string | null;
             };
             header?: never;
             path?: never;

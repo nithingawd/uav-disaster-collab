@@ -8,7 +8,7 @@ web
 
 ## Stack
 
-Set by the PRD (docs/PRD.md, Section 13): Vite + React + TypeScript console fed by a FastAPI service (REST + `WS /stream` at 5 Hz, OpenAPI-generated TS client). MapLibre GL JS / deck.gl render the map. The chart library is chosen during `shape`; it must allow full custom styling and keep up with updates at 5 FPS or more. Report figures are Matplotlib, styled only through `src/uavsim/viz/style.py` from `frontend/src/design/tokens.json`.
+The web console uses Vite, React and TypeScript. It connects to a FastAPI service over REST with OpenAPI-generated TypeScript types and receives state updates over `WS /stream` at 5 Hz by default. deck.gl renders the simulation map in an orthographic view. The energy charts and time strip use D3 scales. Report figures use Matplotlib, with styling loaded from `frontend/src/design/tokens.json` through `src/uavsim/viz/style.py`.
 
 ## Users
 

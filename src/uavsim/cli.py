@@ -246,9 +246,17 @@ def dashboard_cmd(
     frontend: Annotated[
         bool, typer.Option("--frontend/--no-frontend", help="Also start the Vite dev server.")
     ] = True,
+    open_browser: Annotated[
+        bool, typer.Option("--open", help="Open the console when ready.")
+    ] = False,
 ) -> None:
-    """Start the ops console API (live session) and the frontend dev server."""
+    """Start the ops console API and the frontend dev server."""
+    import os
     import subprocess
+    import threading
+    import time
+    import urllib.request
+    import webbrowser
 
     import uvicorn
 
@@ -256,19 +264,88 @@ def dashboard_cmd(
     from uavsim.api.sim_control import SimSession
     from uavsim.core.config import load_config
 
+    api_url = f"http://127.0.0.1:{port}"
+    browser_url = "http://127.0.0.1:5173"
+
+    def responds(url: str) -> bool:
+        try:
+            with urllib.request.urlopen(url, timeout=0.5):
+                return True
+        except OSError:
+            return False
+
+    if open_browser and responds(f"{api_url}/workspace") and responds(browser_url):
+        webbrowser.open(browser_url)
+        return
     try:
         session = SimSession(load_config(config), research=research)
+        session.active = False
     except UavsimError as exc:
         console.print(str(exc), markup=False)
         raise typer.Exit(code=2) from exc
     vite = None
     if frontend:
-        vite = subprocess.Popen(["npm", "--prefix", "frontend", "run", "dev"])
+        vite = subprocess.Popen(
+            [
+                "npm",
+                "--prefix",
+                "frontend",
+                "run",
+                "dev",
+                "--",
+                "--host",
+                "127.0.0.1",
+                "--strictPort",
+            ],
+            env={**os.environ, "VITE_API_URL": api_url},
+        )
+    if open_browser and frontend:
+
+        def open_when_ready() -> None:
+            deadline = time.monotonic() + 90
+            while time.monotonic() < deadline:
+                if responds(f"{api_url}/workspace") and responds(browser_url):
+                    webbrowser.open(browser_url)
+                    return
+                if vite is not None and vite.poll() is not None:
+                    return
+                time.sleep(0.5)
+
+        threading.Thread(target=open_when_ready, daemon=True).start()
     try:
         uvicorn.run(create_app(session, runs_dir=runs_dir), host="127.0.0.1", port=port)
     finally:
-        if vite is not None:
+        if vite is not None and vite.poll() is None:
             vite.terminate()
+
+
+@app.command("desktop-shortcut")
+def desktop_shortcut_cmd(
+    out: Annotated[Path, typer.Option(help="Destination for the Linux launcher.")] = Path(
+        "UAV Ops Console.desktop"
+    ),
+) -> None:
+    """Create a Linux desktop shortcut for the local research console."""
+    launcher = Path("scripts/launch-console").resolve()
+    if not launcher.is_file():
+        raise typer.BadParameter("Run this command from the simulator repository.")
+    if out.exists():
+        raise typer.BadParameter(f"{out} already exists. Choose another output file.")
+    escaped = (
+        str(launcher)
+        .replace("\\", "\\\\")
+        .replace('"', '\\"')
+        .replace("`", "\\`")
+        .replace("$", "\\$")
+    )
+    out.write_text(
+        "[Desktop Entry]\nType=Application\nName=UAV Ops Console\n"
+        f'Exec=/bin/sh "{escaped}"\n'
+        "Terminal=false\nCategories=Science;Education;\n",
+        encoding="utf-8",
+    )
+    out.chmod(0o755)
+    console.print(f"Created {out}", markup=False)
 
 
 @app.command("replay")
@@ -298,6 +375,7 @@ def replay_cmd(
     run_dir = run_dir.resolve()
     try:
         session = SimSession.from_run(run_dir)
+        session.direct_replay = True
     except (ControlError, UavsimError) as exc:
         console.print(str(exc), markup=False)
         raise typer.Exit(code=2) from exc

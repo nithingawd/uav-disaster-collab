@@ -84,6 +84,8 @@ class Task(_Model):
     hard_deadline_s: float | None
     assigned_uav: str | None
     eta_start_s: float | None
+    started_s: float | None = None
+    completed_s: float | None = None
     deadline_risk: Literal["none", "at_risk", "late"]
     cancel_pending: bool = False
 
@@ -122,6 +124,8 @@ class Alert(_Model):
     subject: str
     message: str
     acked: bool
+    resolved: bool | None = None
+    occurrences: int | None = None
 
 
 class LogEvent(_Model):
@@ -173,6 +177,12 @@ class SimClock(_Model):
 class State(_Model):
     """Full console state at one instant."""
 
+    session_id: str | None = None
+    active: bool | None = None
+    direct_replay: bool | None = None
+    save_error: str | None = None
+    initial_plan_s: float | None = None
+    first_assignment_s: float | None = None
     mode: Mode
     run_id: str | None
     scenario: str
@@ -229,6 +239,7 @@ class UavPlan(_Model):
 
 
 class Plan(_Model):
+    session_id: str | None = None
     t: float
     uavs: list[UavPlan]
 
@@ -240,10 +251,19 @@ class RunInfo(_Model):
     seed: int
     duration_s: float
     kpis: dict[str, object]
+    counts: dict[str, object] = Field(default_factory=dict)
+    timing: dict[str, object] = Field(default_factory=dict)
+    created_utc: str | None = None
+    partial: bool = False
+    issue: str | None = None
+    revision: str | None = None
 
 
 class RunDetail(RunInfo):
     events: list[LogEvent]
+    outcomes: list[dict[str, object]] = Field(default_factory=list)
+    recorded_inputs: bool = False
+    world: WorldStatic | None = None
 
 
 class TaskCreate(_Model):
@@ -253,7 +273,7 @@ class TaskCreate(_Model):
     priority: int = Field(ge=1, le=5)
     pos: tuple[float, float]
     soft_deadline_s: float | None = Field(
-        default=None, description="Seconds after now; default from the task type."
+        default=None, gt=0, description="Seconds after now; default from the task type."
     )
     payload_kg: float = Field(default=1.0, gt=0, description="DELIVERY payload.")
     pickup: str | None = Field(default=None, description="Pickup station (DELIVERY).")
@@ -281,3 +301,4 @@ class SimControl(_Model):
     t: float | None = Field(default=None, ge=0)
     run_id: str | None = None
     algorithm: str | None = None
+    replace: Literal["discard", "save"] | None = None

@@ -21,7 +21,7 @@ test("a disconnected fixture is marked stale", async ({ page }) => {
 
 test("operator adds a task by clicking the map (US-01)", async ({ page }) => {
   test.setTimeout(60_000);
-  await openConsole(page, "/");
+  await openConsole(page, "/mission");
   await expect(page.getByTestId("connection")).toContainText("stream open");
   await page.getByTestId("map").getByRole("button", { name: "Add task" }).click();
   const map = page.getByTestId("map").locator("canvas");
@@ -51,7 +51,7 @@ test("operator adds a task by clicking the map (US-01)", async ({ page }) => {
 });
 
 test("grounding a UAV asks for confirmation and can be undone (US-05)", async ({ page }) => {
-  await openConsole(page, "/");
+  await openConsole(page, "/mission");
   await expect(page.getByTestId("fleet-view").locator("tbody tr").first()).toBeVisible();
   await page.getByTestId("fleet-view").locator("tbody tr").first().getByRole("button").click();
   page.once("dialog", (d) => void d.accept());

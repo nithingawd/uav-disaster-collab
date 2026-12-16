@@ -113,6 +113,23 @@ describe("performance and course legs", () => {
     expect(b.props.data).toBe(a.props.data);
   });
 
+  it("draws a fixed survey grid inside the world boundary", () => {
+    const layers = buildLayers(input);
+    const grid = layers.find((layer) => layer.id === "survey-grid")!;
+    expect(grid.props.data).toContainEqual([
+      [1000, 0],
+      [1000, world.size_m[1]],
+    ]);
+    expect(grid.props.data).toContainEqual([
+      [0, 1000],
+      [world.size_m[0], 1000],
+    ]);
+    const next = buildLayers({ ...input, state: { ...state } }).find(
+      (layer) => layer.id === grid.id,
+    );
+    expect(next?.props.data).toBe(grid.props.data);
+  });
+
   it("joins the course to its controls when the route stops short", () => {
     expect(
       courseLegs(

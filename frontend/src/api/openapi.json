@@ -65,6 +65,28 @@
             "title": "Message",
             "type": "string"
           },
+          "occurrences": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Occurrences"
+          },
+          "resolved": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolved"
+          },
           "subject": {
             "title": "Subject",
             "type": "string"
@@ -127,6 +149,85 @@
         "title": "Building",
         "type": "object"
       },
+      "Capabilities": {
+        "additionalProperties": false,
+        "properties": {
+          "aircraft": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Aircraft",
+            "type": "array"
+          },
+          "max_duration_s": {
+            "default": 86400,
+            "title": "Max Duration S",
+            "type": "integer"
+          },
+          "max_fleet": {
+            "default": 40,
+            "title": "Max Fleet",
+            "type": "integer"
+          },
+          "max_jobs": {
+            "default": 200,
+            "title": "Max Jobs",
+            "type": "integer"
+          },
+          "min_duration_s": {
+            "title": "Min Duration S",
+            "type": "number"
+          },
+          "planners": {
+            "additionalProperties": {
+              "maxItems": 2,
+              "minItems": 2,
+              "prefixItems": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "string"
+                }
+              ],
+              "type": "array"
+            },
+            "title": "Planners",
+            "type": "object"
+          },
+          "research": {
+            "title": "Research",
+            "type": "boolean"
+          },
+          "templates": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "title": "Templates",
+            "type": "object"
+          }
+        },
+        "required": [
+          "templates",
+          "aircraft",
+          "planners",
+          "min_duration_s",
+          "research"
+        ],
+        "title": "Capabilities",
+        "type": "object"
+      },
+      "Capability": {
+        "description": "Sensor or payload capability a UAV offers and a task may require.",
+        "enum": [
+          "camera_rgb",
+          "camera_thermal",
+          "payload",
+          "comm_relay"
+        ],
+        "title": "Capability",
+        "type": "string"
+      },
       "ChargeChange": {
         "additionalProperties": false,
         "description": "A UAV's next charge/swap station before and after a replan (None: no stop planned).",
@@ -164,6 +265,134 @@
           "after"
         ],
         "title": "ChargeChange",
+        "type": "object"
+      },
+      "Comparison": {
+        "additionalProperties": false,
+        "properties": {
+          "draft": {
+            "$ref": "#/components/schemas/Draft"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "intervention_run": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Intervention Run"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "string"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/ComparisonRow"
+            },
+            "title": "Rows",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "revision",
+          "intervention_run",
+          "draft",
+          "rows"
+        ],
+        "title": "Comparison",
+        "type": "object"
+      },
+      "ComparisonInput": {
+        "additionalProperties": false,
+        "properties": {
+          "algorithms": {
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 6,
+            "minItems": 2,
+            "title": "Algorithms",
+            "type": "array"
+          },
+          "intervention_run": {
+            "anyOf": [
+              {
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Intervention Run"
+          },
+          "revision": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$",
+            "title": "Revision",
+            "type": "string"
+          }
+        },
+        "required": [
+          "revision",
+          "algorithms"
+        ],
+        "title": "ComparisonInput",
+        "type": "object"
+      },
+      "ComparisonRow": {
+        "additionalProperties": false,
+        "properties": {
+          "algorithm": {
+            "title": "Algorithm",
+            "type": "string"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Id"
+          },
+          "status": {
+            "default": "queued",
+            "enum": [
+              "queued",
+              "running",
+              "completed",
+              "failed",
+              "cancelled"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "algorithm"
+        ],
+        "title": "ComparisonRow",
         "type": "object"
       },
       "Delta": {
@@ -236,6 +465,139 @@
           "seq"
         ],
         "title": "Delta",
+        "type": "object"
+      },
+      "Draft": {
+        "additionalProperties": false,
+        "properties": {
+          "algorithm": {
+            "title": "Algorithm",
+            "type": "string"
+          },
+          "base": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$",
+            "title": "Base",
+            "type": "string"
+          },
+          "duration_s": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 86400.0,
+            "title": "Duration S",
+            "type": "number"
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/EventSpec"
+            },
+            "maxItems": 200,
+            "title": "Events",
+            "type": "array"
+          },
+          "fleet": {
+            "additionalProperties": {
+              "maximum": 40.0,
+              "minimum": 0.0,
+              "type": "integer"
+            },
+            "title": "Fleet",
+            "type": "object"
+          },
+          "name": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "seed": {
+            "maximum": 4294967295.0,
+            "minimum": 0.0,
+            "title": "Seed",
+            "type": "integer"
+          },
+          "tasks": {
+            "items": {
+              "$ref": "#/components/schemas/TaskSpec"
+            },
+            "maxItems": 200,
+            "title": "Tasks",
+            "type": "array"
+          }
+        },
+        "required": [
+          "base",
+          "name",
+          "seed",
+          "duration_s",
+          "fleet",
+          "algorithm",
+          "tasks",
+          "events"
+        ],
+        "title": "Draft",
+        "type": "object"
+      },
+      "EventSpec": {
+        "additionalProperties": false,
+        "description": "One scripted ``events:`` item.",
+        "properties": {
+          "payload": {
+            "additionalProperties": true,
+            "title": "Payload",
+            "type": "object"
+          },
+          "t": {
+            "minimum": 0.0,
+            "title": "T",
+            "type": "number"
+          },
+          "type": {
+            "$ref": "#/components/schemas/EventType"
+          }
+        },
+        "required": [
+          "t",
+          "type"
+        ],
+        "title": "EventSpec",
+        "type": "object"
+      },
+      "EventType": {
+        "description": "Dynamic event types (PRD Section 7.2).",
+        "enum": [
+          "TASK_ARRIVAL",
+          "TASK_CANCEL",
+          "PRIORITY_CHANGE",
+          "HAZARD_ADD",
+          "HAZARD_UPDATE",
+          "HAZARD_REMOVE",
+          "UAV_FAILURE",
+          "STATION_OFFLINE",
+          "STATION_ONLINE",
+          "STATION_MOVE",
+          "COMM_BLACKOUT",
+          "WIND_CHANGE"
+        ],
+        "title": "EventType",
+        "type": "string"
+      },
+      "Generate": {
+        "additionalProperties": false,
+        "properties": {
+          "count": {
+            "maximum": 200.0,
+            "minimum": 0.0,
+            "title": "Count",
+            "type": "integer"
+          },
+          "draft": {
+            "$ref": "#/components/schemas/Draft"
+          }
+        },
+        "required": [
+          "draft",
+          "count"
+        ],
+        "title": "Generate",
         "type": "object"
       },
       "Group": {
@@ -329,6 +691,47 @@
         "title": "Hazard",
         "type": "object"
       },
+      "Launch": {
+        "additionalProperties": false,
+        "properties": {
+          "current": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current"
+          },
+          "replace": {
+            "anyOf": [
+              {
+                "enum": [
+                  "discard",
+                  "save"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replace"
+          },
+          "revision": {
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$",
+            "title": "Revision",
+            "type": "string"
+          }
+        },
+        "required": [
+          "revision"
+        ],
+        "title": "Launch",
+        "type": "object"
+      },
       "LogEvent": {
         "additionalProperties": false,
         "properties": {
@@ -357,6 +760,17 @@
       "Plan": {
         "additionalProperties": false,
         "properties": {
+          "session_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Id"
+          },
           "t": {
             "title": "T",
             "type": "number"
@@ -484,6 +898,59 @@
         "title": "Point",
         "type": "object"
       },
+      "Preview": {
+        "additionalProperties": false,
+        "properties": {
+          "draft": {
+            "$ref": "#/components/schemas/Draft"
+          },
+          "hazards": {
+            "items": {
+              "$ref": "#/components/schemas/Hazard"
+            },
+            "title": "Hazards",
+            "type": "array"
+          },
+          "stations": {
+            "additionalProperties": {
+              "maxItems": 3,
+              "minItems": 3,
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            "title": "Stations",
+            "type": "object"
+          },
+          "warnings": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Warnings",
+            "type": "array"
+          },
+          "world": {
+            "$ref": "#/components/schemas/WorldStatic"
+          }
+        },
+        "required": [
+          "draft",
+          "world",
+          "stations",
+          "warnings"
+        ],
+        "title": "Preview",
+        "type": "object"
+      },
       "ReplanDiff": {
         "additionalProperties": false,
         "description": "What one replanning cycle changed (plan-diff view).",
@@ -537,6 +1004,39 @@
         "title": "ReplanDiff",
         "type": "object"
       },
+      "Replay": {
+        "additionalProperties": false,
+        "properties": {
+          "current": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Current"
+          },
+          "replace": {
+            "anyOf": [
+              {
+                "enum": [
+                  "discard",
+                  "save"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replace"
+          }
+        },
+        "title": "Replay",
+        "type": "object"
+      },
       "Reservation": {
         "additionalProperties": false,
         "properties": {
@@ -573,6 +1073,22 @@
             "title": "Algorithm",
             "type": "string"
           },
+          "counts": {
+            "additionalProperties": true,
+            "title": "Counts",
+            "type": "object"
+          },
+          "created_utc": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created Utc"
+          },
           "duration_s": {
             "title": "Duration S",
             "type": "number"
@@ -588,10 +1104,50 @@
             "title": "Id",
             "type": "string"
           },
+          "issue": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Issue"
+          },
           "kpis": {
             "additionalProperties": true,
             "title": "Kpis",
             "type": "object"
+          },
+          "outcomes": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Outcomes",
+            "type": "array"
+          },
+          "partial": {
+            "default": false,
+            "title": "Partial",
+            "type": "boolean"
+          },
+          "recorded_inputs": {
+            "default": false,
+            "title": "Recorded Inputs",
+            "type": "boolean"
+          },
+          "revision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revision"
           },
           "scenario": {
             "title": "Scenario",
@@ -600,6 +1156,21 @@
           "seed": {
             "title": "Seed",
             "type": "integer"
+          },
+          "timing": {
+            "additionalProperties": true,
+            "title": "Timing",
+            "type": "object"
+          },
+          "world": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/WorldStatic"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -621,6 +1192,22 @@
             "title": "Algorithm",
             "type": "string"
           },
+          "counts": {
+            "additionalProperties": true,
+            "title": "Counts",
+            "type": "object"
+          },
+          "created_utc": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created Utc"
+          },
           "duration_s": {
             "title": "Duration S",
             "type": "number"
@@ -629,10 +1216,37 @@
             "title": "Id",
             "type": "string"
           },
+          "issue": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Issue"
+          },
           "kpis": {
             "additionalProperties": true,
             "title": "Kpis",
             "type": "object"
+          },
+          "partial": {
+            "default": false,
+            "title": "Partial",
+            "type": "boolean"
+          },
+          "revision": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revision"
           },
           "scenario": {
             "title": "Scenario",
@@ -641,6 +1255,11 @@
           "seed": {
             "title": "Seed",
             "type": "integer"
+          },
+          "timing": {
+            "additionalProperties": true,
+            "title": "Timing",
+            "type": "object"
           }
         },
         "required": [
@@ -721,6 +1340,21 @@
             ],
             "title": "Algorithm"
           },
+          "replace": {
+            "anyOf": [
+              {
+                "enum": [
+                  "discard",
+                  "save"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replace"
+          },
           "run_id": {
             "anyOf": [
               {
@@ -768,6 +1402,17 @@
         "additionalProperties": false,
         "description": "Full console state at one instant.",
         "properties": {
+          "active": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Active"
+          },
           "alerts": {
             "items": {
               "$ref": "#/components/schemas/Alert"
@@ -803,12 +1448,34 @@
             "title": "Coordination Mode",
             "type": "string"
           },
+          "direct_replay": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Direct Replay"
+          },
           "events": {
             "items": {
               "$ref": "#/components/schemas/LogEvent"
             },
             "title": "Events",
             "type": "array"
+          },
+          "first_assignment_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Assignment S"
           },
           "groups": {
             "items": {
@@ -823,6 +1490,17 @@
             },
             "title": "Hazards",
             "type": "array"
+          },
+          "initial_plan_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Initial Plan S"
           },
           "kpis": {
             "additionalProperties": {
@@ -870,9 +1548,31 @@
             ],
             "title": "Run Id"
           },
+          "save_error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Save Error"
+          },
           "scenario": {
             "title": "Scenario",
             "type": "string"
+          },
+          "session_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Session Id"
           },
           "stations": {
             "items": {
@@ -1029,6 +1729,17 @@
             "title": "Cancel Pending",
             "type": "boolean"
           },
+          "completed_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed S"
+          },
           "deadline_risk": {
             "enum": [
               "none",
@@ -1102,6 +1813,17 @@
           "soft_deadline_s": {
             "title": "Soft Deadline S",
             "type": "number"
+          },
+          "started_s": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started S"
           },
           "status": {
             "title": "Status",
@@ -1182,6 +1904,7 @@
           "soft_deadline_s": {
             "anyOf": [
               {
+                "exclusiveMinimum": 0.0,
                 "type": "number"
               },
               {
@@ -1233,6 +1956,259 @@
           }
         },
         "title": "TaskPatch",
+        "type": "object"
+      },
+      "TaskSpec": {
+        "additionalProperties": false,
+        "description": "One task as written in a scenario (or a ``TASK_ARRIVAL`` payload).",
+        "properties": {
+          "drop": {
+            "anyOf": [
+              {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "type": "array"
+              },
+              {
+                "maxItems": 3,
+                "minItems": 3,
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Drop"
+          },
+          "duration_s": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration S"
+          },
+          "hard_deadline": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hard Deadline"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "min_uavs": {
+            "default": 1,
+            "minimum": 1.0,
+            "title": "Min Uavs",
+            "type": "integer"
+          },
+          "payload_kg": {
+            "default": 0.0,
+            "minimum": 0.0,
+            "title": "Payload Kg",
+            "type": "number"
+          },
+          "pickup": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "type": "array"
+              },
+              {
+                "maxItems": 3,
+                "minItems": 3,
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pickup"
+          },
+          "polygon": {
+            "anyOf": [
+              {
+                "items": {
+                  "maxItems": 2,
+                  "minItems": 2,
+                  "prefixItems": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ],
+                  "type": "array"
+                },
+                "minItems": 3,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Polygon"
+          },
+          "pos": {
+            "anyOf": [
+              {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "type": "array"
+              },
+              {
+                "maxItems": 3,
+                "minItems": 3,
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pos"
+          },
+          "priority": {
+            "maximum": 5.0,
+            "minimum": 1.0,
+            "title": "Priority",
+            "type": "integer"
+          },
+          "release": {
+            "default": 0.0,
+            "minimum": 0.0,
+            "title": "Release",
+            "type": "number"
+          },
+          "required_caps": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/Capability"
+                },
+                "type": "array",
+                "uniqueItems": true
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Required Caps"
+          },
+          "soft_deadline": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Soft Deadline"
+          },
+          "type": {
+            "$ref": "#/components/schemas/TaskType"
+          },
+          "window": {
+            "anyOf": [
+              {
+                "maxItems": 2,
+                "minItems": 2,
+                "prefixItems": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ],
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Window"
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "priority"
+        ],
+        "title": "TaskSpec",
         "type": "object"
       },
       "TaskType": {
@@ -1697,6 +2673,134 @@
         "summary": "Get Run"
       }
     },
+    "/runs/{run_id}/download": {
+      "get": {
+        "operationId": "download_run_runs__run_id__download_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Download Run"
+      }
+    },
+    "/runs/{run_id}/jobs/{job_id}/route": {
+      "get": {
+        "operationId": "get_job_route_runs__run_id__jobs__job_id__route_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Point"
+                  },
+                  "title": "Response Get Job Route Runs  Run Id  Jobs  Job Id  Route Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Job Route"
+      }
+    },
+    "/runs/{run_id}/world": {
+      "get": {
+        "operationId": "get_run_world_runs__run_id__world_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorldStatic"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Run World"
+      }
+    },
     "/sim/control": {
       "post": {
         "operationId": "control_sim_control_post",
@@ -1946,6 +3050,700 @@
         "summary": "Release"
       }
     },
+    "/workspace": {
+      "get": {
+        "operationId": "capabilities_workspace_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Capabilities"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Capabilities"
+      }
+    },
+    "/workspace/comparisons": {
+      "get": {
+        "operationId": "comparisons_workspace_comparisons_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Comparison"
+                  },
+                  "title": "Response Comparisons Workspace Comparisons Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Comparisons"
+      },
+      "post": {
+        "operationId": "compare_workspace_comparisons_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ComparisonInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Comparison"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Compare"
+      }
+    },
+    "/workspace/comparisons/{key}": {
+      "get": {
+        "operationId": "comparison_workspace_comparisons__key__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "title": "Key",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Comparison"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Comparison"
+      }
+    },
+    "/workspace/comparisons/{key}/cancel/{planner}": {
+      "post": {
+        "operationId": "cancel_comparison_workspace_comparisons__key__cancel__planner__post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "title": "Key",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "planner",
+            "required": true,
+            "schema": {
+              "title": "Planner",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Comparison"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Cancel Comparison"
+      }
+    },
+    "/workspace/comparisons/{key}/retry/{planner}": {
+      "post": {
+        "operationId": "retry_comparison_workspace_comparisons__key__retry__planner__post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "title": "Key",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "planner",
+            "required": true,
+            "schema": {
+              "title": "Planner",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Comparison"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Retry Comparison"
+      }
+    },
+    "/workspace/generate": {
+      "post": {
+        "operationId": "generate_workspace_generate_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Generate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Preview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Generate"
+      }
+    },
+    "/workspace/launch": {
+      "post": {
+        "operationId": "launch_workspace_launch_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Launch"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/State"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Launch"
+      }
+    },
+    "/workspace/preview": {
+      "post": {
+        "operationId": "preview_workspace_preview_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Draft"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Preview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Preview"
+      }
+    },
+    "/workspace/replay/{run_id}": {
+      "post": {
+        "operationId": "replay_workspace_replay__run_id__post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "run_id",
+            "required": true,
+            "schema": {
+              "title": "Run Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Replay"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/State"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Replay"
+      }
+    },
+    "/workspace/save-run": {
+      "post": {
+        "operationId": "retry_save_workspace_save_run_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "Response Retry Save Workspace Save Run Post",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Retry Save"
+      }
+    },
+    "/workspace/scenarios": {
+      "get": {
+        "operationId": "saved_scenarios_workspace_scenarios_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "Response Saved Scenarios Workspace Scenarios Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Saved Scenarios"
+      },
+      "post": {
+        "operationId": "save_scenario_workspace_scenarios_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Draft"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "title": "Response Save Scenario Workspace Scenarios Post",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Save Scenario"
+      }
+    },
+    "/workspace/scenarios/{key}": {
+      "get": {
+        "operationId": "get_scenario_workspace_scenarios__key__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "title": "Key",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Preview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Get Scenario"
+      }
+    },
+    "/workspace/stop": {
+      "post": {
+        "operationId": "stop_workspace_stop_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/State"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Stop"
+      }
+    },
+    "/workspace/studies": {
+      "get": {
+        "operationId": "studies_workspace_studies_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "title": "Response Studies Workspace Studies Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Studies"
+      }
+    },
+    "/workspace/studies/{key}": {
+      "get": {
+        "operationId": "study_workspace_studies__key__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "title": "Key",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "title": "Response Study Workspace Studies  Key  Get",
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Study"
+      }
+    },
+    "/workspace/studies/{key}/data": {
+      "get": {
+        "operationId": "study_csv_workspace_studies__key__data_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "title": "Key",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Study Csv"
+      }
+    },
+    "/workspace/studies/{key}/figures/{name}": {
+      "get": {
+        "operationId": "study_figure_workspace_studies__key__figures__name__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "title": "Key",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "title": "Name",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Study Figure"
+      }
+    },
+    "/workspace/templates/{key}": {
+      "get": {
+        "operationId": "template_workspace_templates__key__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "title": "Key",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Preview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Template"
+      }
+    },
     "/world": {
       "get": {
         "operationId": "get_world_world_get",
@@ -1964,6 +3762,22 @@
                 }
               ],
               "title": "Fixture"
+            }
+          },
+          {
+            "in": "query",
+            "name": "session_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Session Id"
             }
           }
         ],
