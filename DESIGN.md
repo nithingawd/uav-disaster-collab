@@ -30,9 +30,9 @@ colors:
   command-muted: "#B9D7DB"
   command-rule: "#557882"
   command-hover: "#254D5A"
-  launch: "#C3EAD9"
-  launch-hover: "#E0F5E9"
-  launch-ink: "#103B33"
+  launch: "#C99B66"
+  launch-hover: "#D9AD7B"
+  launch-ink: "#261A10"
   ground-dark: "#0F1411"
   surface-dark: "#141A16"
   ink-dark: "#E7E3D6"
@@ -72,6 +72,7 @@ typography:
     fontSize: "7pt"
 rounded:
   control: "5px"
+  pill: "999px"
 spacing:
   "1": "2px"
   "2": "4px"
@@ -83,23 +84,16 @@ spacing:
   "8": "32px"
 components:
   button:
-    textColor: "{colors.ink}"
-    rounded: "{rounded.control}"
-    padding: "0 12px"
-    height: "32px"
-  button-primary:
-    backgroundColor: "{colors.ink}"
-    textColor: "{colors.surface}"
-  button-danger:
-    textColor: "{colors.danger}"
-  button-run:
     backgroundColor: "{colors.launch}"
     textColor: "{colors.launch-ink}"
-    rounded: "{rounded.control}"
+    rounded: "{rounded.pill}"
     padding: "0 16px"
-    height: "44px"
-  button-run-hover:
+    height: "32px"
+  button-hover:
     backgroundColor: "{colors.launch-hover}"
+  button-danger:
+    backgroundColor: "{colors.danger-wash}"
+    textColor: "{colors.danger}"
   input:
     backgroundColor: "{colors.ground}"
     textColor: "{colors.ink}"
@@ -108,10 +102,12 @@ components:
     height: "32px"
   tab:
     typography: "{typography.tab}"
+    backgroundColor: "{colors.launch}"
+    textColor: "{colors.launch-ink}"
+    rounded: "{rounded.pill}"
     height: "44px"
   tab-selected:
-    backgroundColor: "{colors.surface-selected}"
-    textColor: "{colors.ink}"
+    textColor: "{colors.launch-ink}"
   mode-mark-live:
     backgroundColor: "{colors.command}"
     textColor: "{colors.command-ink}"
@@ -150,7 +146,7 @@ A limestone map, a survey grid and blue-green panels frame the simulated coastal
 
 ## Colors
 
-Limestone terrain and muted structures keep nominal activity quiet. Deep blue-green carries the briefing and flight activity. Mint identifies Run simulation. Course blue marks the selected UAV and its remaining route. Red and amber mark exceptions, paired with labels or shapes. Hazard patterns include marsh ruling for flood, stipple for fire and crosshatch for no-fly zones. UAV class uses marker shape.
+Limestone terrain and muted structures keep nominal activity quiet. Deep blue-green carries the briefing and flight activity. Warm tan identifies action buttons and red marks danger actions and alerts. Course blue marks the selected UAV and its remaining route. Hazard patterns include marsh ruling for flood, stipple for fire and crosshatch for no-fly zones. UAV class uses marker shape.
 
 **The Line Form Rule.** Flown tracks are solid, planned routes are dashed (6/4), and task boundaries are dotted (1/3) at laptop scale. The selected plan uses 3 px legs, numbered control rings and double rings at charge stops.
 
@@ -174,7 +170,7 @@ Flat fills and 1 px rules separate the panels. The map layers terrain and grid, 
 
 ## Shapes
 
-Controls and the briefing have 5 px corners. Tables and alert rows have straight edges. Live mode uses a filled mark, replay a dashed outline and fixture a dotted outline.
+Action buttons use a pill shape. Form fields and the briefing have 5 px corners. Tables and alert rows have straight edges. Live mode uses a filled mark, replay a dashed outline and fixture a dotted outline.
 
 ## Components
 
@@ -195,7 +191,9 @@ Controls and the briefing have 5 px corners. Tables and alert rows have straight
 
 The Home launcher previews the scenario with a rendered survey map and pairs saved runs with their recorded counts. The Scenario Builder uses the same geometry and palette to place jobs, with coordinate fields for keyboard entry. Mission Control expands its inspector in place and keeps the same timeline, selected course and alerts. Debrief and Compare lead with recorded outcomes. Compare gives each metric a common scale and puts exact values and their denominators in the results table.
 
-The workspace rail has compact and labelled widths. On the laptop it is labelled for setup and review, and starts compact in Mission Control. On the field tablet the Builder setup collapses to give the map more room. The dedicated wall view retains the existing fleet strip and alert band. Layout tokens for rail width, touch targets, preview height and report width are in `frontend/src/design/tokens.json`.
+Workspace pages use a shared header with the product wordmark, centered text navigation and view controls. On narrower screens, the links wrap below the wordmark. On the field tablet the Builder setup collapses to give the map more room. The dedicated wall view retains the fleet strip and alert band.
+
+Builder, Mission Control, Compare, History and Research share a locally hosted NovaDay backdrop with blue-gray surfaces, slate ink and warm tan primary actions. Its original video and poster are by Alexander. The panels use a stronger surface tint in dark mode, and reduced motion uses the still frame. [NovaDay on 21st.dev](https://21st.dev/community/gradients/novaday-2966f0b2-2382-49f6-b952-adb32843511a)
 
 Zoomable maps show a labelled **Reset view** button in the lower-right corner. It restores the map centre and fits the full area to the current viewport.
 

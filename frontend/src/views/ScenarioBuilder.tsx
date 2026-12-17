@@ -168,11 +168,7 @@ export function ScenarioBuilder({
           <p>Choose the fleet and place jobs on the simulation map.</p>
         </div>
         <div className="workspace-actions">
-          <button
-            className="btn btn-primary"
-            disabled={!!busy}
-            onClick={() => void finish("launch")}
-          >
+          <button className="btn" disabled={!!busy} onClick={() => void finish("launch")}>
             Start live mission
           </button>
           <button

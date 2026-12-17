@@ -474,7 +474,7 @@ export function AddTaskForm({ stations }: { stations: string[] }) {
           </select>
         </label>
       )}
-      <button type="submit" className="btn btn-primary" style={{ gridColumn: "-2 / -1" }}>
+      <button type="submit" className="btn" style={{ gridColumn: "-2 / -1" }}>
         Add task
       </button>
     </form>

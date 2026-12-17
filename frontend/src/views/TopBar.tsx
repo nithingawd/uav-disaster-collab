@@ -148,7 +148,7 @@ export function TopBar({
   const coord = state && `${state.coordination_mode} · ${state.algorithm}`;
   return (
     <header className="topbar">
-      <h1 className="product">
+      <h1 className={workspace ? "sr-only" : "product"}>
         <span className="product-mark">
           <Icon name="route" />
         </span>

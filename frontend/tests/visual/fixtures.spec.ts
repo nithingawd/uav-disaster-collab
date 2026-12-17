@@ -12,6 +12,7 @@ for (const fixture of [
   "disconnected",
 ]) {
   test(fixture, async ({ page }) => {
+    await page.addInitScript("localStorage.setItem('uavsim.theme', 'dark')");
     // Freeze both clocks, retaining the disconnected fixture's 45 s data age.
     const now = Date.UTC(2026, 0, 1, 12);
     await page.clock.setFixedTime(now);

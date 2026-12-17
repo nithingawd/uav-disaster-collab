@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState, type MouseEvent } from "react";
 import { App } from "./App";
 import { api } from "./api/client";
-import { Icon, type IconName } from "./components/Icon";
+import { Icon } from "./components/Icon";
+import novaDayVideo from "./design/novaday.mp4";
+import novaDayPoster from "./design/novaday.webp";
 import { applyTheme } from "./design/theme";
 import { ScenarioMap } from "./map/ScenarioMap";
 import {
@@ -13,6 +15,7 @@ import {
   setTheme,
   useConsole,
 } from "./state/store";
+import { HomeLanding } from "./views/HomeLanding";
 import { ScenarioBuilder } from "./views/ScenarioBuilder";
 import { ConnectionStatus } from "./views/TopBar";
 import { AlertAnnouncer, AlertsPanel } from "./views/side";
@@ -39,16 +42,16 @@ import {
   useResource,
 } from "./views/workspaceData";
 
-const destinations: [string, string, IconName][] = [
-  ["/", "Home", "home"],
-  ["/builder", "Builder", "plus"],
-  ["/mission", "Mission Control", "route"],
-  ["/compare", "Compare", "compare"],
-  ["/history", "History", "film"],
-  ["/research", "Research", "research"],
-];
+const destinations = [
+  ["/", "Home"],
+  ["/builder", "Builder"],
+  ["/mission", "Mission Control"],
+  ["/compare", "Compare"],
+  ["/history", "History"],
+  ["/research", "Research"],
+] as const;
 
-function Home({ capabilities }: { capabilities: Capabilities }) {
+function HomeTools({ capabilities }: { capabilities: Capabilities }) {
   const runs = useResource<Run[]>("/runs");
   const scenarios = useResource<Record<string, string>>("/workspace/scenarios");
   const [template, setTemplate] = useState("earthquake");
@@ -63,12 +66,9 @@ function Home({ capabilities }: { capabilities: Capabilities }) {
   return (
     <section className="workspace-page workspace-home">
       <header className="workspace-page-head">
-        <div>
-          <h1>UAV Ops Console</h1>
-          <p>Build, run and review coastal disaster-response simulations.</p>
-        </div>
+        <h2>Mission workspace</h2>
         <div className="workspace-actions">
-          <a className="btn btn-primary" href={`/builder?template=${template}`}>
+          <a className="btn" href={`/builder?template=${template}`}>
             New mission
           </a>
           <a className="btn" href="/history">
@@ -209,7 +209,7 @@ function ReplaceDialog({ answer }: { answer: (choice: "save" | "discard" | null)
       <h2>Replace the current mission?</h2>
       <p>Save a partial result from the active mission, or discard its unsaved results.</p>
       <div className="workspace-actions">
-        <button className="btn btn-primary" onClick={() => answer("save")}>
+        <button className="btn" onClick={() => answer("save")}>
           Save and continue
         </button>
         <button className="btn" onClick={() => answer("discard")}>
@@ -225,7 +225,8 @@ function ReplaceDialog({ answer }: { answer: (choice: "save" | "discard" | null)
 
 function WorkspaceApp() {
   const [url, setUrl] = useState(() => new URL(window.location.href));
-  const [rail, setRail] = useState<boolean>();
+  const [backgroundPaused, setBackgroundPaused] = useState(false);
+  const backgroundRef = useRef<HTMLVideoElement>(null);
   const [showAlerts, setShowAlerts] = useState(false);
   const [action, setAction] = useState("");
   const [error, setError] = useState("");
@@ -243,7 +244,7 @@ function WorkspaceApp() {
     path === "/mission" ||
     !!replayId ||
     (path === "/" && !!state?.direct_replay && !url.searchParams.has("home"));
-  const expanded = rail ?? !mission;
+  const home = path === "/" && !mission;
   const selected = mission ? "/mission" : batchId ? "/compare" : runId ? "/history" : path;
   const builder = path === "/builder";
   const template = url.searchParams.get("template") ?? "assessment";
@@ -295,9 +296,28 @@ function WorkspaceApp() {
   }, []);
   useEffect(() => applyTheme(theme, document.documentElement, device), [theme, device]);
   useEffect(() => {
+    const video = backgroundRef.current;
+    if (!video) return;
+    const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const sync = () => {
+      if (backgroundPaused || document.hidden || motion.matches) video.pause();
+      else void video.play().catch(() => {}); // The poster covers blocked autoplay.
+    };
+    motion.addEventListener("change", sync);
+    document.addEventListener("visibilitychange", sync);
+    sync();
+    return () => {
+      video.pause();
+      motion.removeEventListener("change", sync);
+      document.removeEventListener("visibilitychange", sync);
+    };
+  }, [home, backgroundPaused]);
+  useEffect(() => {
     if (mission || url.pathname.startsWith("/runs/")) return;
-    document.querySelector(".workspace-page")?.scrollIntoView({ block: "start" });
-  }, [url, mission]);
+    document
+      .querySelector(home ? ".home-landing" : ".workspace-page")
+      ?.scrollIntoView({ block: "start" });
+  }, [url, mission, home]);
 
   async function disposition() {
     const current = getSnapshot().state;
@@ -397,95 +417,112 @@ function WorkspaceApp() {
   }
   if (mission && !visited) setVisited(true);
   const caps = capabilities.data;
-  const showStatus = !mission;
   const onMission =
     state?.mode === "replay" && state.run_id ? `/replay/${state.run_id}` : "/mission";
 
-  return (
-    <div className="workspace" data-expanded={expanded} data-mission={mission} onClick={visit}>
-      <aside className="workspace-rail">
+  const homeHref = state?.direct_replay ? "/?home=1" : "/";
+  const destinationHref = (href: string) =>
+    href === "/mission" && state?.active ? onMission : href === "/" ? homeHref : href;
+  const themeToggle = (
+    <button
+      type="button"
+      className="btn btn-sm"
+      aria-label={theme === "dark" ? "Use light theme" : "Use dark theme"}
+      onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
+    >
+      <Icon name={theme === "dark" ? "sun" : "moon"} />
+    </button>
+  );
+  const status = !mission && (
+    <div className="workspace-status">
+      {home && <strong>Disaster Response</strong>}
+      {state?.active && (
+        <>
+          <span className="mode-mark" data-mode={state.mode}>
+            {state.mode === "live" ? "LIVE" : "REPLAY"}
+            {state.clock.status === "paused"
+              ? " · PAUSED"
+              : state.clock.status === "ended"
+                ? " · ENDED"
+                : ""}
+          </span>
+          <span className="active-name" title={state.scenario}>
+            {title(state.scenario)}
+          </span>
+          <strong>{met(state.clock.t)}</strong>
+          <a className="btn btn-sm" href={onMission}>
+            Return to mission
+          </a>
+        </>
+      )}
+      <ConnectionStatus />
+      {state?.active && (
         <button
-          className="btn rail-toggle"
-          aria-label={expanded ? "Collapse navigation" : "Expand navigation"}
-          aria-expanded={expanded}
-          onClick={() => setRail(!expanded)}
+          className="btn btn-sm"
+          aria-expanded={showAlerts}
+          onClick={() => setShowAlerts(!showAlerts)}
         >
-          <Icon name="chevron" />
+          <Icon name={alerts.length ? "danger" : "ok"} />
+          {alerts.length} open alerts
         </button>
-        <nav aria-label="Workspace">
-          {destinations.map(([href, label, icon]) => (
-            <a
-              key={href}
-              href={
-                href === "/mission" && state?.active
-                  ? onMission
-                  : href === "/" && state?.direct_replay
-                    ? "/?home=1"
-                    : href
-              }
-              aria-label={label}
-              title={label}
-              aria-current={selected === href ? "page" : undefined}
-            >
-              <Icon name={icon} />
-              <span>{label}</span>
-            </a>
-          ))}
-        </nav>
-      </aside>
-      <div className="workspace-body">
-        {showStatus && (
-          <header className="workspace-status">
-            <span className="workspace-brand">Disaster Response</span>
-            {state?.active && (
-              <>
-                <span className="mode-mark" data-mode={state.mode}>
-                  {state.mode === "live" ? "LIVE" : "REPLAY"}
-                  {state.clock.status === "paused"
-                    ? " · PAUSED"
-                    : state.clock.status === "ended"
-                      ? " · ENDED"
-                      : ""}
-                </span>
-                <span className="active-name" title={state.scenario}>
-                  {title(state.scenario)}
-                </span>
-                <strong>{met(state.clock.t)}</strong>
-                <a className="btn btn-sm" href={onMission}>
-                  Return to mission
-                </a>
-              </>
-            )}
-            <ConnectionStatus />
-            {state?.active && (
-              <button
-                className="btn btn-sm"
-                aria-expanded={showAlerts}
-                onClick={() => setShowAlerts(!showAlerts)}
+      )}
+      {home && themeToggle}
+    </div>
+  );
+  const alertPanel = !mission && state?.active && (alerts.length > 0 || showAlerts) && (
+    <div className="workspace-alerts">
+      <AlertsPanel state={state} history onShow={() => go(onMission)} />
+    </div>
+  );
+
+  return (
+    <div className="workspace" data-home={home} onClick={visit}>
+      {!home && (
+        <video
+          ref={backgroundRef}
+          className="workspace-backdrop"
+          src={novaDayVideo}
+          poster={novaDayPoster}
+          preload="none"
+          loop
+          muted
+          playsInline
+          aria-hidden="true"
+        />
+      )}
+      {!home && (
+        <header className="workspace-header">
+          <span className="workspace-wordmark">Disaster Response</span>
+          <nav aria-label="Workspace">
+            {destinations.map(([href, label]) => (
+              <a
+                key={href}
+                href={destinationHref(href)}
+                aria-current={selected === href ? "page" : undefined}
               >
-                <Icon name={alerts.length ? "danger" : "ok"} />
-                {alerts.length} open alerts
-              </button>
-            )}
+                {label}
+              </a>
+            ))}
+          </nav>
+          <div className="workspace-header-tools">
             <button
-              className="btn btn-sm"
-              aria-label={theme === "dark" ? "Use light theme" : "Use dark theme"}
-              onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
+              type="button"
+              className="btn workspace-motion"
+              aria-label={
+                backgroundPaused ? "Play background animation" : "Pause background animation"
+              }
+              onClick={() => setBackgroundPaused(!backgroundPaused)}
             >
-              <Icon name={theme === "dark" ? "sun" : "moon"} />
+              <Icon name={backgroundPaused ? "play" : "pause"} />
             </button>
-          </header>
-        )}
-        {showStatus && state?.active && (
-          <>
-            <AlertAnnouncer />
-            {(alerts.length > 0 || showAlerts) && (
-              <div className="workspace-alerts">
-                <AlertsPanel state={state} history onShow={() => go(onMission)} />
-              </div>
-            )}
-          </>
-        )}
+            {!mission && themeToggle}
+          </div>
+        </header>
+      )}
+      <div className="workspace-body">
+        {!home && status}
+        {!mission && state?.active && <AlertAnnouncer />}
+        {!home && alertPanel}
         {mission && state && (
           <div className="mission-workspace-bar">
             <strong>{title(state.scenario)}</strong>
@@ -537,15 +574,27 @@ function WorkspaceApp() {
         )}
         {!mission && (
           <main className="workspace-scroll">
+            {home && (
+              <>
+                <HomeLanding homeHref={homeHref}>
+                  {destinations.slice(1).map(([href, label]) => (
+                    <a key={href} href={destinationHref(href)}>
+                      {label}
+                    </a>
+                  ))}
+                </HomeLanding>
+                {status}
+              </>
+            )}
             {!caps ? (
               <section className="workspace-page">
-                <h1>UAV Ops Console</h1>
+                {home ? <h2>Mission workspace</h2> : <h1>UAV Ops Console</h1>}
                 <DataState error={capabilities.error} retry={capabilities.refresh}>
                   Connecting to the local simulation service…
                 </DataState>
               </section>
-            ) : path === "/" ? (
-              <Home capabilities={caps} />
+            ) : home ? (
+              <HomeTools capabilities={caps} />
             ) : builder ? (
               <>
                 <div className="workspace-builder-source">
@@ -609,6 +658,7 @@ function WorkspaceApp() {
             )}
           </main>
         )}
+        {home && alertPanel}
       </div>
       {ask && <ReplaceDialog answer={ask} />}
     </div>

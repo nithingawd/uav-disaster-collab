@@ -38,7 +38,9 @@ test("operator adds a task by clicking the map (US-01)", async ({ page }) => {
   expect(response.status()).toBe(201);
   const { id } = await response.json();
   await expect(page.getByTestId("pending")).toContainText(`Task ${id} submitted`);
-  await page.getByRole("tab", { name: /Tasks/ }).click();
+  const tasksTab = page.getByRole("tab", { name: /Tasks/ });
+  await tasksTab.click();
+  await expect(tasksTab).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
   const controls = page.getByTestId("controls");
   // The first tick releases the queued task and can compile the route planner on cold CI runners.
   await controls.getByRole("button", { name: "Play", exact: true }).click();
@@ -48,6 +50,10 @@ test("operator adds a task by clicking the map (US-01)", async ({ page }) => {
   await expect(page.getByTestId("pending")).not.toContainText(id);
   await controls.getByRole("button", { name: "Pause" }).click();
   await expect(controls.getByRole("button", { name: "Play", exact: true })).toBeVisible();
+  const task = page.getByTestId("task-view").getByRole("button", { name: id, exact: true });
+  await expect(task).toHaveCSS("border-radius", "0px");
+  await task.click();
+  await expect(task.locator("xpath=ancestor::tr")).toHaveAttribute("aria-selected", "true");
 });
 
 test("grounding a UAV asks for confirmation and can be undone (US-05)", async ({ page }) => {

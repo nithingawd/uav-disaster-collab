@@ -188,7 +188,7 @@ export function History({ capabilities }: { capabilities?: Capabilities }) {
           <h1>History</h1>
           <p>Open a saved result, replay it, or launch a live copy.</p>
         </div>
-        <a className="btn btn-primary" href="/builder">
+        <a className="btn" href="/builder">
           New mission
         </a>
       </header>
@@ -338,7 +338,7 @@ export function Debrief({
         </div>
         <div className="workspace-actions">
           <button
-            className="btn btn-primary"
+            className="btn"
             onClick={() => {
               setBusy(true);
               setError("");
@@ -802,7 +802,7 @@ export function Compare({
               Run another comparison
             </a>
             <button
-              className="btn btn-primary"
+              className="btn"
               type="button"
               disabled={!completedRuns.length}
               onClick={() => downloadComparison(current, runsById, capabilities)}
@@ -871,7 +871,7 @@ export function Compare({
                   </label>
                 ))}
                 <button
-                  className="btn btn-primary"
+                  className="btn"
                   disabled={busy || choices.length < 2 || !capabilities.research}
                   onClick={() => void start()}
                 >
